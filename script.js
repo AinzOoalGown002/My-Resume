@@ -29,6 +29,16 @@ const CONFIG = {
   ADMIN_SECRET_ICON: 'img/especial_icon.jpg',
   ADMIN_SECRET_IMAGE: 'img/nosso_preciso_futuro.jpg',
 
+  // Configuração do Firebase (Banco na nuvem)
+  FIREBASE: {
+    apiKey: 'AIzaSyB22LojpR7XYGNqvgu_h8eZJ6u6hZhWcgg',
+    authDomain: 'b64-l64-resume.firebaseapp.com',
+    projectId: 'b64-l64-resume',
+    storageBucket: 'b64-l64-resume.firebasestorage.app',
+    messagingSenderId: '602882109441',
+    appId: '1:602882109441:web:2ee222a66f350b988f5000'
+  },
+
   // Opcional: para envio 100% automático de e-mail sem abrir seu aplicativo de e-mail
   EMAILJS: {
     enabled: false,
@@ -39,7 +49,7 @@ const CONFIG = {
 };
 
 /* =========================================================
-   CHAVES DE ARMAZENAMENTO
+   CHAVES DE ARMAZENAMENTO LOCAL E COLEÇÕES DO FIRESTORE
    ========================================================= */
 const KEYS = {
   PENDING: 'b64_pending_users',
@@ -47,8 +57,253 @@ const KEYS = {
   CURRENT_USER: 'b64_current_user',
   RESUMES: 'b64_resumes_by_email',
   LANG: 'b64_lang',
-  ADMIN_SESSION: 'b64_admin_unlocked'
+  ADMIN_SESSION: 'b64_admin_unlocked',
+  CLOUD_MIGRATED: 'b64_cloud_migrated_v1'
 };
+
+const COLLECTIONS = {
+  PENDING: 'pending_users',
+  APPROVED: 'approved_users',
+  RESUMES: 'resumes'
+};
+
+/* =========================================================
+   CAMADA DE BANCO DE DADOS NA NUVEM (FIREBASE FIRESTORE)
+   ========================================================= */
+const CLOUD = {
+  ready: false,
+  db: null,
+  api: null
+};
+
+async function initCloudDB() {
+  if (CLOUD.ready) return true;
+  try {
+    const [appMod, fsMod] = await Promise.all([
+      import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js'),
+      import('https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js')
+    ]);
+
+    const app = appMod.initializeApp(CONFIG.FIREBASE);
+    CLOUD.db = fsMod.getFirestore(app);
+    CLOUD.api = fsMod;
+    CLOUD.ready = true;
+
+    await migrateLocalDataToCloudOnce();
+    return true;
+  } catch (err) {
+    console.error('Erro ao conectar no Firebase Firestore (usando fallback local):', err);
+    CLOUD.ready = false;
+    return false;
+  }
+}
+
+function sanitizeForFirestore(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+async function cloudGetPendingUsers() {
+  if (!CLOUD.ready) return readJSON(KEYS.PENDING, []);
+  try {
+    const snap = await CLOUD.api.getDocs(CLOUD.api.collection(CLOUD.db, COLLECTIONS.PENDING));
+    const list = snap.docs.map((d) => d.data());
+    list.sort((a, b) => String(a.requestedAt || '').localeCompare(String(b.requestedAt || '')));
+    return list;
+  } catch (err) {
+    console.error('Erro ao buscar pendentes:', err);
+    return readJSON(KEYS.PENDING, []);
+  }
+}
+
+async function cloudAddPendingUser(user) {
+  const email = normalizeEmail(user.email);
+  const payload = sanitizeForFirestore({ ...user, email });
+
+  if (CLOUD.ready) {
+    await CLOUD.api.setDoc(CLOUD.api.doc(CLOUD.db, COLLECTIONS.PENDING, email), payload);
+  } else {
+    const pending = readJSON(KEYS.PENDING, []);
+    if (!pending.some((u) => normalizeEmail(u.email) === email)) {
+      pending.push(payload);
+      writeJSON(KEYS.PENDING, pending);
+    }
+  }
+}
+
+async function cloudDeletePendingUser(email) {
+  const norm = normalizeEmail(email);
+  if (CLOUD.ready) {
+    await CLOUD.api.deleteDoc(CLOUD.api.doc(CLOUD.db, COLLECTIONS.PENDING, norm));
+  }
+  const updated = readJSON(KEYS.PENDING, []).filter((u) => normalizeEmail(u.email) !== norm);
+  writeJSON(KEYS.PENDING, updated);
+}
+
+async function cloudGetApprovedUsers() {
+  if (!CLOUD.ready) return readJSON(KEYS.APPROVED, []);
+  try {
+    const snap = await CLOUD.api.getDocs(CLOUD.api.collection(CLOUD.db, COLLECTIONS.APPROVED));
+    const list = snap.docs.map((d) => d.data());
+    list.sort((a, b) => String(a.approvedAt || '').localeCompare(String(b.approvedAt || '')));
+    return list;
+  } catch (err) {
+    console.error('Erro ao buscar aprovados:', err);
+    return readJSON(KEYS.APPROVED, []);
+  }
+}
+
+async function cloudSaveApprovedUser(user) {
+  const email = normalizeEmail(user.email);
+  const payload = sanitizeForFirestore({ ...user, email });
+
+  if (CLOUD.ready) {
+    await CLOUD.api.setDoc(CLOUD.api.doc(CLOUD.db, COLLECTIONS.APPROVED, email), payload);
+  } else {
+    const approved = readJSON(KEYS.APPROVED, []);
+    if (!approved.some((u) => normalizeEmail(u.email) === email)) {
+      approved.push(payload);
+      writeJSON(KEYS.APPROVED, approved);
+    }
+  }
+}
+
+async function cloudDeleteApprovedUser(email) {
+  const norm = normalizeEmail(email);
+  if (CLOUD.ready) {
+    await CLOUD.api.deleteDoc(CLOUD.api.doc(CLOUD.db, COLLECTIONS.APPROVED, norm));
+  }
+  const updated = readJSON(KEYS.APPROVED, []).filter((u) => normalizeEmail(u.email) !== norm);
+  writeJSON(KEYS.APPROVED, updated);
+}
+
+async function cloudGetUserResumes(email) {
+  const norm = normalizeEmail(email);
+  if (!CLOUD.ready) {
+    const map = readJSON(KEYS.RESUMES, {});
+    return map[norm] || map[email] || [];
+  }
+  try {
+    const ref = CLOUD.api.doc(CLOUD.db, COLLECTIONS.RESUMES, norm);
+    const snap = await CLOUD.api.getDoc(ref);
+    if (snap.exists()) {
+      const data = snap.data();
+      return Array.isArray(data.items) ? data.items : [];
+    }
+    return [];
+  } catch (err) {
+    console.error('Erro ao carregar currículos da nuvem:', err);
+    const map = readJSON(KEYS.RESUMES, {});
+    return map[norm] || map[email] || [];
+  }
+}
+
+async function cloudSaveUserResumes(email, list) {
+  const norm = normalizeEmail(email);
+  const cleanList = sanitizeForFirestore(list || []);
+
+  // Mantém cópia local de segurança
+  const map = readJSON(KEYS.RESUMES, {});
+  map[norm] = cleanList;
+  writeJSON(KEYS.RESUMES, map);
+
+  if (!CLOUD.ready) return false;
+  try {
+    const ref = CLOUD.api.doc(CLOUD.db, COLLECTIONS.RESUMES, norm);
+    await CLOUD.api.setDoc(ref, {
+      email: norm,
+      items: cleanList,
+      updatedAt: new Date().toISOString()
+    });
+    return true;
+  } catch (err) {
+    console.error('Erro ao salvar currículos na nuvem:', err);
+    return false;
+  }
+}
+
+/* =========================================================
+   MIGRAÇÃO AUTOMÁTICA ÚNICA (PC -> NUVEM)
+   Sobe currículos e contas já salvos no localStorage sem perder nada
+   ========================================================= */
+async function migrateLocalDataToCloudOnce() {
+  if (!CLOUD.ready) return;
+  if (localStorage.getItem(KEYS.CLOUD_MIGRATED) === '1') return;
+
+  try {
+    const localApproved = readJSON(KEYS.APPROVED, []);
+    const localPending = readJSON(KEYS.PENDING, []);
+    const localResumesMap = readJSON(KEYS.RESUMES, {});
+
+    const hasLocalData =
+      localApproved.length > 0 ||
+      localPending.length > 0 ||
+      Object.keys(localResumesMap).length > 0;
+
+    if (!hasLocalData) {
+      localStorage.setItem(KEYS.CLOUD_MIGRATED, '1');
+      return;
+    }
+
+    const [cloudApproved, cloudPending] = await Promise.all([
+      cloudGetApprovedUsers(),
+      cloudGetPendingUsers()
+    ]);
+
+    const approvedEmails = new Set(cloudApproved.map((u) => normalizeEmail(u.email)));
+    const pendingEmails = new Set(cloudPending.map((u) => normalizeEmail(u.email)));
+
+    for (const user of localApproved) {
+      const email = normalizeEmail(user.email);
+      if (!email || isCreatorAdmin(email) || approvedEmails.has(email)) continue;
+      await cloudSaveApprovedUser({
+        fullName: user.fullName || '',
+        email,
+        displayEmail: user.displayEmail || user.email || email,
+        lang: user.lang || 'en',
+        approvedAt: user.approvedAt || new Date().toISOString()
+      });
+      approvedEmails.add(email);
+    }
+
+    for (const user of localPending) {
+      const email = normalizeEmail(user.email);
+      if (!email || isCreatorAdmin(email) || approvedEmails.has(email) || pendingEmails.has(email)) continue;
+      await cloudAddPendingUser({
+        id: user.id || Date.now().toString(),
+        fullName: user.fullName || '',
+        email,
+        displayEmail: user.displayEmail || user.email || email,
+        lang: user.lang || 'en',
+        requestedAt: user.requestedAt || new Date().toISOString()
+      });
+      pendingEmails.add(email);
+    }
+
+    for (const [rawEmail, localList] of Object.entries(localResumesMap)) {
+      if (!Array.isArray(localList) || localList.length === 0) continue;
+      const email = normalizeEmail(rawEmail);
+      if (!email) continue;
+
+      const cloudList = await cloudGetUserResumes(email);
+      const existingIds = new Set(cloudList.map((r) => r.id));
+      const merged = [...cloudList];
+
+      for (const r of localList) {
+        if (!existingIds.has(r.id)) {
+          merged.push(r);
+        }
+      }
+
+      if (merged.length > cloudList.length) {
+        await cloudSaveUserResumes(email, merged);
+      }
+    }
+
+    localStorage.setItem(KEYS.CLOUD_MIGRATED, '1');
+  } catch (err) {
+    console.error('Erro na migração automática para o Firebase:', err);
+  }
+}
 
 /* =========================================================
    ÍCONES SVG (BANDEIRAS E CORAÇÃO PULSANTE)
@@ -114,6 +369,8 @@ const TRANSLATIONS = {
     logoutBtn: 'Logout',
     savedStatus: 'Saved',
     savingStatus: 'Saving...',
+    loadingStatus: 'Loading...',
+    syncErrorStatus: 'Saved locally',
     editTooltip: 'Edit / Lock',
     subtitlePlaceholder: 'e.g., Biological Sciences Student | Web Developer | Paleontologist...',
     phonePlaceholder: 'Phone (e.g., +1 (555) 123-4567)',
@@ -172,6 +429,8 @@ const TRANSLATIONS = {
     logoutBtn: 'Sair',
     savedStatus: 'Salvo',
     savingStatus: 'Salvando...',
+    loadingStatus: 'Carregando...',
+    syncErrorStatus: 'Salvo localmente',
     editTooltip: 'Editar / Concluir',
     subtitlePlaceholder: 'Ex: Estudante de Ciências Biológicas | Desenvolvedor Web | Paleontólogo...',
     phonePlaceholder: 'Telefone (Ex: +55 (12) 99999-9999)',
@@ -230,6 +489,8 @@ const TRANSLATIONS = {
     logoutBtn: 'Esci',
     savedStatus: 'Salvato',
     savingStatus: 'Salvataggio...',
+    loadingStatus: 'Caricamento...',
+    syncErrorStatus: 'Salvato localmente',
     editTooltip: 'Modifica / Blocca',
     subtitlePlaceholder: 'Es: Studente di Scienze Biologiche | Sviluppatore Web | Paleontologo...',
     phonePlaceholder: 'Telefono (Es: +39 333 123 4567)',
@@ -595,46 +856,57 @@ function initLoginPage() {
     applyTranslations();
   });
 
-  registerForm.addEventListener('submit', (e) => {
+  registerForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fullName = document.getElementById('reg-name').value.trim();
     const rawEmail = document.getElementById('reg-email').value.trim();
     const email = normalizeEmail(rawEmail);
+    const submitBtn = registerForm.querySelector('button[type="submit"]');
 
     if (!fullName || !email) return;
 
-    const approved = readJSON(KEYS.APPROVED, []);
-    const pending = readJSON(KEYS.PENDING, []);
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const [approved, pending] = await Promise.all([
+        cloudGetApprovedUsers(),
+        cloudGetPendingUsers()
+      ]);
 
-    if (isCreatorAdmin(email) || approved.some((u) => normalizeEmail(u.email) === email)) {
-      showMessage(t('alreadyApprovedMsg'), 'info');
-      return;
+      if (isCreatorAdmin(email) || approved.some((u) => normalizeEmail(u.email) === email)) {
+        showMessage(t('alreadyApprovedMsg'), 'info');
+        return;
+      }
+
+      if (pending.some((u) => normalizeEmail(u.email) === email)) {
+        showMessage(t('alreadyPendingMsg'), 'info');
+        return;
+      }
+
+      await cloudAddPendingUser({
+        id: Date.now().toString(),
+        fullName,
+        email,
+        displayEmail: rawEmail,
+        lang: getLang(),
+        requestedAt: new Date().toISOString()
+      });
+
+      registerForm.reset();
+      showMessage(t('sentToB64'), 'success');
+    } catch (err) {
+      console.error('Erro ao solicitar cadastro:', err);
+      showMessage('Erro ao conectar com o servidor. Tente novamente.', 'error');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
-
-    if (pending.some((u) => normalizeEmail(u.email) === email)) {
-      showMessage(t('alreadyPendingMsg'), 'info');
-      return;
-    }
-
-    pending.push({
-      id: Date.now().toString(),
-      fullName,
-      email,
-      displayEmail: rawEmail,
-      lang: getLang(),
-      requestedAt: new Date().toISOString()
-    });
-
-    writeJSON(KEYS.PENDING, pending);
-    registerForm.reset();
-    showMessage(t('sentToB64'), 'success');
   });
 
-  loginForm.addEventListener('submit', (e) => {
+  loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fullName = document.getElementById('login-name').value.trim();
     const rawEmail = document.getElementById('login-email').value.trim();
     const email = normalizeEmail(rawEmail);
+    const submitBtn = loginForm.querySelector('button[type="submit"]');
 
     const creatorAdmin = findCreatorAdmin(email);
     if (creatorAdmin) {
@@ -647,27 +919,37 @@ function initLoginPage() {
       return;
     }
 
-    const approved = readJSON(KEYS.APPROVED, []);
-    const pending = readJSON(KEYS.PENDING, []);
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const [approved, pending] = await Promise.all([
+        cloudGetApprovedUsers(),
+        cloudGetPendingUsers()
+      ]);
 
-    const matchedUser = approved.find((u) => normalizeEmail(u.email) === email);
+      const matchedUser = approved.find((u) => normalizeEmail(u.email) === email);
 
-    if (matchedUser) {
-      writeJSON(KEYS.CURRENT_USER, {
-        fullName: fullName || matchedUser.fullName,
-        email: normalizeEmail(matchedUser.email),
-        displayEmail: matchedUser.displayEmail || rawEmail || matchedUser.email
-      });
-      window.location.href = 'index.html';
-      return;
+      if (matchedUser) {
+        writeJSON(KEYS.CURRENT_USER, {
+          fullName: fullName || matchedUser.fullName,
+          email: normalizeEmail(matchedUser.email),
+          displayEmail: matchedUser.displayEmail || rawEmail || matchedUser.email
+        });
+        window.location.href = 'index.html';
+        return;
+      }
+
+      if (pending.some((u) => normalizeEmail(u.email) === email)) {
+        showMessage(t('loginPendingMsg'), 'info');
+        return;
+      }
+
+      showMessage(t('loginNotFoundMsg'), 'error');
+    } catch (err) {
+      console.error('Erro ao fazer login:', err);
+      showMessage('Erro ao conectar com o servidor. Tente novamente.', 'error');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
-
-    if (pending.some((u) => normalizeEmail(u.email) === email)) {
-      showMessage(t('loginPendingMsg'), 'info');
-      return;
-    }
-
-    showMessage(t('loginNotFoundMsg'), 'error');
   });
 }
 
@@ -700,7 +982,39 @@ function initAdminPage() {
     gateBackEditor.classList.remove('hidden');
   }
 
+  let unsubPending = null;
+  let unsubApproved = null;
+
+  function stopRealtimeListeners() {
+    if (typeof unsubPending === 'function') {
+      unsubPending();
+      unsubPending = null;
+    }
+    if (typeof unsubApproved === 'function') {
+      unsubApproved();
+      unsubApproved = null;
+    }
+  }
+
+  function startRealtimeListeners() {
+    stopRealtimeListeners();
+    if (!CLOUD.ready) return;
+    try {
+      unsubPending = CLOUD.api.onSnapshot(
+        CLOUD.api.collection(CLOUD.db, COLLECTIONS.PENDING),
+        () => renderTables()
+      );
+      unsubApproved = CLOUD.api.onSnapshot(
+        CLOUD.api.collection(CLOUD.db, COLLECTIONS.APPROVED),
+        () => renderTables()
+      );
+    } catch (err) {
+      console.error('Erro ao iniciar tempo real no painel:', err);
+    }
+  }
+
   function lockPanel() {
+    stopRealtimeListeners();
     sessionStorage.removeItem(KEYS.ADMIN_SESSION);
     panel.classList.add('hidden');
     gate.classList.remove('hidden');
@@ -716,6 +1030,7 @@ function initAdminPage() {
     gate.classList.add('hidden');
     panel.classList.remove('hidden');
     renderTables();
+    startRealtimeListeners();
   }
 
   function syncAdminState() {
@@ -723,6 +1038,7 @@ function initAdminPage() {
       gate.classList.add('hidden');
       panel.classList.remove('hidden');
       renderTables();
+      if (!unsubPending && !unsubApproved) startRealtimeListeners();
     } else {
       lockPanel();
     }
@@ -816,7 +1132,7 @@ function initAdminPage() {
     const mailtoUrl = `mailto:${encodeURIComponent(user.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`;
     window.open(mailtoUrl, '_blank');
     showToast(
-      `Decisão salva! E-mail preparado em ${langCode} para ${user.email}.`,
+      `Decisão salva na nuvem! E-mail preparado em ${langCode} para ${user.email}.`,
       'info'
     );
   }
@@ -826,7 +1142,9 @@ function initAdminPage() {
     return `<span class="user-lang-badge">${FLAG_SVGS[safeLang]}${safeLang.toUpperCase()}</span>`;
   }
 
-  function renderTables() {
+  async function renderTables() {
+    if (sessionStorage.getItem(KEYS.ADMIN_SESSION) !== '1') return;
+
     if (creatorsBody) {
       creatorsBody.innerHTML = '';
       CONFIG.CREATOR_ADMINS.forEach((admin) => {
@@ -840,8 +1158,13 @@ function initAdminPage() {
       });
     }
 
-    const pending = readJSON(KEYS.PENDING, []).filter((u) => !isCreatorAdmin(u.email));
-    const approved = readJSON(KEYS.APPROVED, []).filter((u) => !isCreatorAdmin(u.email));
+    const [rawPending, rawApproved] = await Promise.all([
+      cloudGetPendingUsers(),
+      cloudGetApprovedUsers()
+    ]);
+
+    const pending = rawPending.filter((u) => !isCreatorAdmin(u.email));
+    const approved = rawApproved.filter((u) => !isCreatorAdmin(u.email));
 
     pendingBody.innerHTML = '';
     if (pending.length === 0) {
@@ -860,28 +1183,22 @@ function initAdminPage() {
           </td>
         `;
 
-        tr.querySelector('.btn-accept').addEventListener('click', () => {
-          const updatedPending = readJSON(KEYS.PENDING, []).filter((u) => normalizeEmail(u.email) !== normalizeEmail(user.email));
-          const updatedApproved = readJSON(KEYS.APPROVED, []);
-          if (!updatedApproved.some((u) => normalizeEmail(u.email) === normalizeEmail(user.email))) {
-            updatedApproved.push({
-              fullName: user.fullName,
-              email: normalizeEmail(user.email),
-              displayEmail: user.displayEmail || user.email,
-              lang: user.lang || 'en',
-              approvedAt: new Date().toISOString()
-            });
-          }
-          writeJSON(KEYS.PENDING, updatedPending);
-          writeJSON(KEYS.APPROVED, updatedApproved);
-          renderTables();
+        tr.querySelector('.btn-accept').addEventListener('click', async () => {
+          await cloudSaveApprovedUser({
+            fullName: user.fullName,
+            email: normalizeEmail(user.email),
+            displayEmail: user.displayEmail || user.email,
+            lang: user.lang || 'en',
+            approvedAt: new Date().toISOString()
+          });
+          await cloudDeletePendingUser(user.email);
+          await renderTables();
           sendDecisionEmail(user, true);
         });
 
-        tr.querySelector('.btn-reject').addEventListener('click', () => {
-          const updatedPending = readJSON(KEYS.PENDING, []).filter((u) => normalizeEmail(u.email) !== normalizeEmail(user.email));
-          writeJSON(KEYS.PENDING, updatedPending);
-          renderTables();
+        tr.querySelector('.btn-reject').addEventListener('click', async () => {
+          await cloudDeletePendingUser(user.email);
+          await renderTables();
           sendDecisionEmail(user, false);
         });
 
@@ -902,10 +1219,9 @@ function initAdminPage() {
             <button type="button" class="btn-reject">Remover acesso</button>
           </td>
         `;
-        tr.querySelector('.btn-reject').addEventListener('click', () => {
-          const updatedApproved = readJSON(KEYS.APPROVED, []).filter((u) => normalizeEmail(u.email) !== normalizeEmail(user.email));
-          writeJSON(KEYS.APPROVED, updatedApproved);
-          renderTables();
+        tr.querySelector('.btn-reject').addEventListener('click', async () => {
+          await cloudDeleteApprovedUser(user.email);
+          await renderTables();
           showToast(`Acesso de ${user.fullName} removido.`, 'info');
         });
         approvedBody.appendChild(tr);
@@ -924,20 +1240,22 @@ function initAdminPage() {
 /* =========================================================
    PÁGINA 2: CRIADOR E EDITOR DE CURRÍCULOS (index.html)
    ========================================================= */
-function initBuilderPage() {
+async function initBuilderPage() {
   const currentUser = readJSON(KEYS.CURRENT_USER, null);
   if (!currentUser || !currentUser.email) {
     window.location.href = 'login.html';
     return;
   }
 
+  const userEmail = normalizeEmail(currentUser.email);
+
   const headerAdminBtn = document.getElementById('header-admin-btn');
-  if (headerAdminBtn && isCreatorAdmin(currentUser.email)) {
+  if (headerAdminBtn && isCreatorAdmin(userEmail)) {
     headerAdminBtn.classList.remove('hidden');
   }
 
   function getDefaultDisplayEmail() {
-    const creatorAdmin = findCreatorAdmin(currentUser.email);
+    const creatorAdmin = findCreatorAdmin(userEmail);
     if (creatorAdmin) return creatorAdmin.email;
     return currentUser.displayEmail || currentUser.email;
   }
@@ -980,21 +1298,22 @@ function initBuilderPage() {
   const pdfBackEditBtn = document.getElementById('pdf-back-edit-btn');
   const closePdfModalBtn = document.getElementById('close-pdf-modal');
 
+  let userResumesCache = [];
   let activeResumeId = null;
   let isStartupChoice = false;
   let lastGeneratedPdfBlobUrl = null;
   let saveTimer = null;
 
-  function getAllResumesMap() {
-    return readJSON(KEYS.RESUMES, {});
-  }
-
   function getUserResumes() {
-    const map = getAllResumesMap();
-    return map[currentUser.email] || [];
+    return userResumesCache;
   }
 
-  function renumberAndSaveUserResumes(list) {
+  async function refreshUserResumesFromCloud() {
+    userResumesCache = await cloudGetUserResumes(userEmail);
+    return userResumesCache;
+  }
+
+  async function renumberAndSaveUserResumes(list) {
     const firstName = getFirstName(currentUser.fullName);
     const updated = list.map((resume, idx) => {
       const version = ((idx + 1) / 10).toFixed(1);
@@ -1005,9 +1324,9 @@ function initBuilderPage() {
       };
     });
 
-    const map = getAllResumesMap();
-    map[currentUser.email] = updated;
-    writeJSON(KEYS.RESUMES, map);
+    userResumesCache = updated;
+    const synced = await cloudSaveUserResumes(userEmail, updated);
+    saveStatus.textContent = synced ? t('savedStatus') : t('syncErrorStatus');
     return updated;
   }
 
@@ -1024,8 +1343,9 @@ function initBuilderPage() {
     return savedEmail;
   }
 
-  function createNewResume() {
-    const list = getUserResumes();
+  async function createNewResume() {
+    saveStatus.textContent = t('savingStatus');
+    const list = [...getUserResumes()];
     const newResume = {
       id: Date.now().toString() + Math.random().toString(16).slice(2, 6),
       title: currentUser.fullName,
@@ -1042,15 +1362,16 @@ function initBuilderPage() {
       updatedAt: new Date().toISOString()
     };
     list.push(newResume);
-    const renumbered = renumberAndSaveUserResumes(list);
+    const renumbered = await renumberAndSaveUserResumes(list);
     const created = renumbered[renumbered.length - 1];
     isStartupChoice = false;
     loadResumeIntoEditor(created.id);
     return created;
   }
 
-  function createVersionFromResume(sourceId) {
-    const list = getUserResumes();
+  async function createVersionFromResume(sourceId) {
+    saveStatus.textContent = t('savingStatus');
+    const list = [...getUserResumes()];
     const source = list.find((r) => r.id === sourceId);
     if (!source) return null;
 
@@ -1069,15 +1390,18 @@ function initBuilderPage() {
     };
 
     list.push(cloned);
-    const renumbered = renumberAndSaveUserResumes(list);
+    const renumbered = await renumberAndSaveUserResumes(list);
     const created = renumbered[renumbered.length - 1];
     isStartupChoice = false;
     loadResumeIntoEditor(created.id);
     return created;
   }
 
-  function persistCurrentResume() {
-    const list = getUserResumes();
+  async function persistCurrentResume() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+
+    const list = [...getUserResumes()];
     const idx = list.findIndex((r) => r.id === activeResumeId);
     if (idx === -1) return;
 
@@ -1090,25 +1414,29 @@ function initBuilderPage() {
       });
     });
 
-    list[idx].title = titleInput.value;
-    list[idx].subtitle = subtitleInput.value;
-    list[idx].phone = phoneInput.value;
-    list[idx].contactEmail = contactEmailInput.value;
-    list[idx].balloons = balloons;
-    list[idx].updatedAt = new Date().toISOString();
+    list[idx] = {
+      ...list[idx],
+      title: titleInput.value,
+      subtitle: subtitleInput.value,
+      phone: phoneInput.value,
+      contactEmail: contactEmailInput.value,
+      balloons,
+      updatedAt: new Date().toISOString()
+    };
 
-    const updated = renumberAndSaveUserResumes(list);
+    const updated = await renumberAndSaveUserResumes(list);
     const current = updated.find((r) => r.id === activeResumeId);
     if (current) {
       fileBadge.textContent = `${current.fileName}.pdf`;
     }
-    saveStatus.textContent = t('savedStatus');
   }
 
   function scheduleSave() {
     saveStatus.textContent = t('savingStatus');
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(persistCurrentResume, 300);
+    saveTimer = setTimeout(() => {
+      persistCurrentResume();
+    }, 600);
   }
 
   function toggleEditable(field, btn) {
@@ -1428,22 +1756,22 @@ function initBuilderPage() {
         </div>
       `;
 
-      item.querySelector('.btn-open-item').addEventListener('click', () => {
+      item.querySelector('.btn-open-item').addEventListener('click', async () => {
         if (isCurrentActive) {
           closeChoiceModal();
           return;
         }
-        createVersionFromResume(resume.id);
+        await createVersionFromResume(resume.id);
       });
 
-      item.querySelector('.btn-delete-item').addEventListener('click', () => {
+      item.querySelector('.btn-delete-item').addEventListener('click', async () => {
         if (!confirm(t('confirmDeleteResume'))) return;
 
         const filtered = getUserResumes().filter((r) => r.id !== resume.id);
-        const renumbered = renumberAndSaveUserResumes(filtered);
+        const renumbered = await renumberAndSaveUserResumes(filtered);
 
         if (renumbered.length === 0) {
-          createNewResume();
+          await createNewResume();
           return;
         }
 
@@ -1461,8 +1789,8 @@ function initBuilderPage() {
     });
   }
 
-  document.getElementById('btn-create-new-resume').addEventListener('click', createNewResume);
-  document.getElementById('btn-new-from-list').addEventListener('click', createNewResume);
+  document.getElementById('btn-create-new-resume').addEventListener('click', () => createNewResume());
+  document.getElementById('btn-new-from-list').addEventListener('click', () => createNewResume());
   document.getElementById('btn-continue-old-resume').addEventListener('click', () => {
     choiceStepMain.classList.add('hidden');
     choiceStepList.classList.remove('hidden');
@@ -1473,15 +1801,23 @@ function initBuilderPage() {
     choiceStepMain.classList.remove('hidden');
   });
   closeChoiceBtn.addEventListener('click', closeChoiceModal);
-  openResumesBtn.addEventListener('click', () => {
-    persistCurrentResume();
+
+  openResumesBtn.addEventListener('click', async () => {
+    await persistCurrentResume();
+    await refreshUserResumesFromCloud();
     openChoiceModal(true);
   });
 
-  logoutBtn.addEventListener('click', () => {
-    persistCurrentResume();
+  logoutBtn.addEventListener('click', async () => {
+    await persistCurrentResume();
     localStorage.removeItem(KEYS.CURRENT_USER);
     window.location.href = 'login.html';
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && saveTimer) {
+      persistCurrentResume();
+    }
   });
 
   /* ---------- Gerar PDF e Exibir Pré-visualização (Desktop, Tablet e Celular) ---------- */
@@ -1566,7 +1902,7 @@ function initBuilderPage() {
   }
 
   generatePdfBtn.addEventListener('click', async () => {
-    persistCurrentResume();
+    await persistCurrentResume();
     const resume = getActiveResume();
     if (!resume) return;
 
@@ -1641,9 +1977,13 @@ function initBuilderPage() {
     }
   });
 
-  const existing = getUserResumes();
+  // Carrega os currículos do Firestore ao abrir o editor
+  saveStatus.textContent = t('loadingStatus');
+  const existing = await refreshUserResumesFromCloud();
+  saveStatus.textContent = t('savedStatus');
+
   if (existing.length === 0) {
-    createNewResume();
+    await createNewResume();
   } else {
     isStartupChoice = true;
     loadResumeIntoEditor(existing[existing.length - 1].id, true);
@@ -1663,7 +2003,7 @@ function escapeHtml(str) {
 /* =========================================================
    BOOT DO APLICATIVO
    ========================================================= */
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   localStorage.removeItem(KEYS.LANG);
 
   document.querySelectorAll('.lang-btn').forEach((btn) => {
@@ -1673,8 +2013,10 @@ document.addEventListener('DOMContentLoaded', () => {
   applyTranslations();
   initCreatorModal();
 
+  await initCloudDB();
+
   const page = document.body.dataset.page;
   if (page === 'login') initLoginPage();
-  if (page === 'builder') initBuilderPage();
+  if (page === 'builder') await initBuilderPage();
   if (page === 'admin') initAdminPage();
 });
