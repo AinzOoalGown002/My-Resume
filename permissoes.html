@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>My Resume</title>
+  <link rel="icon" type="image/jpeg" href="img/favicon.jpg" />
+  <link rel="apple-touch-icon" href="img/favicon.jpg" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- SDK opcional do EmailJS para envio automático de e-mails -->
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+</head>
+<body data-page="admin">
+
+  <!-- Tela de bloqueio por senha exclusiva -->
+  <main id="admin-gate" class="auth-wrapper">
+    <section class="auth-card">
+      <div class="brand-badge">B64 & L64</div>
+      <h1>Área Restrita</h1>
+      <p class="auth-subtitle">Acesso exclusivo dos administradores</p>
+
+      <div id="admin-gate-msg" class="alert hidden" role="status" aria-live="polite"></div>
+
+      <form id="admin-login-form" class="auth-form">
+        <div class="input-group">
+          <label for="admin-password">Senha de Administrador</label>
+          <input
+            type="password"
+            id="admin-password"
+            required
+            autocomplete="current-password"
+            placeholder="Digite sua senha secreta"
+          />
+        </div>
+        <button type="submit" class="btn-primary btn-full">Entrar no Painel</button>
+      </form>
+
+      <div class="admin-shortcut">
+        <a href="login.html">Voltar para o Login</a>
+      </div>
+    </section>
+  </main>
+
+  <!-- Painel de aprovação -->
+  <div id="admin-panel" class="hidden">
+    <header class="builder-header">
+      <div class="header-left">
+        <div class="brand-badge small">B64 & L64</div>
+        <strong>Painel de Permissões</strong>
+      </div>
+      <div class="header-right">
+        <a href="index.html" id="admin-go-resumes" class="btn-secondary">Meus Currículos</a>
+        <a href="login.html" id="admin-go-login" class="btn-secondary">Ir para Login</a>
+        <button type="button" id="admin-logout-btn" class="btn-ghost">Bloquear Painel</button>
+      </div>
+    </header>
+
+    <main class="admin-container">
+      <div id="admin-toast" class="alert hidden" role="status" aria-live="polite"></div>
+
+      <!-- Seção permanente dos Criadores e Administradores -->
+      <section class="admin-card creators-card">
+        <h2>Criadores e Administradores do site / Melhor casal / Te amo meu amor!</h2>
+        <div class="table-responsive">
+          <table class="simple-table">
+            <thead>
+              <tr>
+                <th>Nome e Sobrenome</th>
+                <th>E-mail</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="creators-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-card">
+        <h2>Solicitações Pendentes</h2>
+        <div class="table-responsive">
+          <table class="simple-table">
+            <thead>
+              <tr>
+                <th>Nome e Sobrenome</th>
+                <th>E-mail</th>
+                <th>Decisão</th>
+              </tr>
+            </thead>
+            <tbody id="pending-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-card">
+        <h2>Usuários Aprovados</h2>
+        <div class="table-responsive">
+          <table class="simple-table">
+            <thead>
+              <tr>
+                <th>Nome e Sobrenome</th>
+                <th>E-mail</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
+            <tbody id="approved-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- Botão circular no canto inferior direito com ícone personalizado -->
+    <button
+      type="button"
+      id="secret-image-btn"
+      class="secret-circle-btn"
+      aria-label="Abrir imagem especial"
+      title="Abrir imagem especial"
+    >
+      <img id="secret-btn-icon" class="secret-btn-icon" alt="Ícone especial" />
+      <span id="secret-btn-fallback" class="secret-btn-fallback hidden" aria-hidden="true">💛</span>
+    </button>
+
+    <!-- Overlay tela cheia para a imagem horizontal -->
+    <div
+      id="secret-image-modal"
+      class="secret-fullscreen-overlay hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Imagem especial em tela cheia"
+    >
+      <button
+        type="button"
+        id="close-secret-modal"
+        class="creator-close-btn secret-close-btn"
+        aria-label="Fechar"
+      >
+        &times;
+      </button>
+      <img id="secret-fullscreen-img" class="secret-fullscreen-img" alt="Imagem especial" />
+      <p id="secret-fullscreen-fallback" class="secret-fullscreen-fallback hidden">
+        Coloque sua imagem horizontal em <strong>img/imagem-admin.png</strong> para exibi-la em tela cheia.
+      </p>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

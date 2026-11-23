@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>My Resume</title>
+  <link rel="icon" type="image/jpeg" href="img/favicon.jpg" />
+  <link rel="apple-touch-icon" href="img/favicon.jpg" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Biblioteca para gerar PDF no navegador -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+</head>
+<body data-page="builder">
+
+  <!-- Barra superior -->
+  <header class="builder-header">
+    <div class="header-left">
+      <div class="brand-badge small">B64 & L64</div>
+      <div class="active-file-info">
+        <span id="active-file-badge" class="file-pill">curriculo_0.1.pdf</span>
+        <span id="save-status" class="save-status" aria-live="polite" data-i18n="savedStatus">Saved</span>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <!-- Botão Área Restrita (aparece somente para Bruno e Letícia, idêntico ao Meus Currículos) -->
+      <a href="permissoes.html" id="header-admin-btn" class="btn-secondary hidden" data-i18n="adminHeaderBtn">
+        Restricted Area
+      </a>
+
+      <button type="button" id="open-resumes-btn" class="btn-secondary" data-i18n="myResumesBtn">
+        My Resumes
+      </button>
+
+      <div class="lang-switcher" role="group" aria-label="Language">
+        <button type="button" class="lang-btn" data-lang="en" title="English" aria-label="English">
+          <svg class="flag-icon" viewBox="0 0 24 16" aria-hidden="true">
+            <rect width="24" height="16" fill="#fff"/>
+            <rect y="0" width="24" height="1.23" fill="#b22234"/>
+            <rect y="2.46" width="24" height="1.23" fill="#b22234"/>
+            <rect y="4.92" width="24" height="1.23" fill="#b22234"/>
+            <rect y="7.38" width="24" height="1.23" fill="#b22234"/>
+            <rect y="9.85" width="24" height="1.23" fill="#b22234"/>
+            <rect y="12.31" width="24" height="1.23" fill="#b22234"/>
+            <rect y="14.77" width="24" height="1.23" fill="#b22234"/>
+            <rect width="10.5" height="8.62" fill="#3c3b6e"/>
+            <g fill="#fff">
+              <circle cx="2" cy="1.8" r="0.55"/><circle cx="4.2" cy="1.8" r="0.55"/><circle cx="6.4" cy="1.8" r="0.55"/><circle cx="8.6" cy="1.8" r="0.55"/>
+              <circle cx="3.1" cy="3.5" r="0.55"/><circle cx="5.3" cy="3.5" r="0.55"/><circle cx="7.5" cy="3.5" r="0.55"/>
+              <circle cx="2" cy="5.2" r="0.55"/><circle cx="4.2" cy="5.2" r="0.55"/><circle cx="6.4" cy="5.2" r="0.55"/><circle cx="8.6" cy="5.2" r="0.55"/>
+              <circle cx="3.1" cy="6.9" r="0.55"/><circle cx="5.3" cy="6.9" r="0.55"/><circle cx="7.5" cy="6.9" r="0.55"/>
+            </g>
+          </svg>
+          <span>EN</span>
+        </button>
+
+        <button type="button" class="lang-btn" data-lang="pt" title="Português" aria-label="Português">
+          <svg class="flag-icon" viewBox="0 0 24 16" aria-hidden="true">
+            <rect width="24" height="16" fill="#009c3b"/>
+            <polygon points="12,1.6 22,8 12,14.4 2,8" fill="#ffdf00"/>
+            <circle cx="12" cy="8" r="3.7" fill="#002776"/>
+            <path d="M8.6,7.4 Q12,6.4 15.5,8.4" stroke="#fff" stroke-width="0.7" fill="none"/>
+          </svg>
+          <span>PT</span>
+        </button>
+
+        <button type="button" class="lang-btn" data-lang="it" title="Italiano" aria-label="Italiano">
+          <svg class="flag-icon" viewBox="0 0 24 16" aria-hidden="true">
+            <rect width="8" height="16" x="0" fill="#009246"/>
+            <rect width="8" height="16" x="8" fill="#ffffff"/>
+            <rect width="8" height="16" x="16" fill="#ce2b37"/>
+          </svg>
+          <span>IT</span>
+        </button>
+      </div>
+
+      <button type="button" id="logout-btn" class="btn-ghost" data-i18n="logoutBtn">
+        Logout
+      </button>
+    </div>
+  </header>
+
+  <!-- Área principal do currículo -->
+  <main class="builder-container">
+    <section class="resume-sheet" aria-label="Resume Editor">
+
+      <!-- Título Principal (Nome e Sobrenome) -->
+      <div class="editable-header-row">
+        <input
+          type="text"
+          id="resume-title"
+          class="resume-title-input"
+          readonly
+          aria-label="Resume Title"
+        />
+        <button
+          type="button"
+          id="edit-title-btn"
+          class="pencil-btn"
+          data-i18n-title="editTooltip"
+          aria-label="Edit Resume Title"
+          title="Edit"
+        >
+          ✏️
+        </button>
+      </div>
+
+      <!-- Subtítulo (Formações / Áreas) -->
+      <div class="editable-header-row subtitle-row">
+        <textarea
+          id="resume-subtitle"
+          class="resume-subtitle-input"
+          rows="2"
+          readonly
+          aria-label="Resume Subtitle"
+          data-i18n-placeholder="subtitlePlaceholder"
+          placeholder="e.g., Biological Sciences Student | Web Developer | Paleontologist..."
+        ></textarea>
+        <button
+          type="button"
+          id="edit-subtitle-btn"
+          class="pencil-btn"
+          data-i18n-title="editTooltip"
+          aria-label="Edit Resume Subtitle"
+          title="Edit"
+        >
+          ✏️
+        </button>
+      </div>
+
+      <!-- Informações de Contato (Telefone com máscara automática e E-mail) -->
+      <div class="editable-header-row contact-row">
+        <div id="contact-box" class="contact-box">
+          <div class="contact-field">
+            <span class="contact-icon" aria-hidden="true">📞</span>
+            <input
+              type="tel"
+              id="resume-phone"
+              class="contact-input"
+              readonly
+              inputmode="tel"
+              autocomplete="tel"
+              data-i18n-placeholder="phonePlaceholder"
+              placeholder="Phone (e.g., +1 (555) 123-4567)"
+              aria-label="Phone"
+            />
+          </div>
+          <div class="contact-separator" aria-hidden="true"></div>
+          <div class="contact-field">
+            <span class="contact-icon" aria-hidden="true">✉️</span>
+            <input
+              type="email"
+              id="resume-email"
+              class="contact-input"
+              readonly
+              autocomplete="email"
+              data-i18n-placeholder="contactEmailPlaceholder"
+              placeholder="Email (e.g., you@example.com)"
+              aria-label="Contact Email"
+            />
+          </div>
+        </div>
+        <button
+          type="button"
+          id="edit-contact-btn"
+          class="pencil-btn"
+          data-i18n-title="editTooltip"
+          aria-label="Edit Contact Information"
+          title="Edit"
+        >
+          ✏️
+        </button>
+      </div>
+
+      <hr class="sheet-divider" />
+
+      <!-- Balões das seções -->
+      <div id="balloons-container" class="balloons-container"></div>
+
+      <!-- Botão centralizado de "+" para gerar novos balões -->
+      <div class="add-balloon-wrapper">
+        <button
+          type="button"
+          id="add-balloon-btn"
+          class="add-balloon-btn"
+          data-i18n-title="addBalloonTooltip"
+          aria-label="Add new section"
+          title="Add new section"
+        >
+          +
+        </button>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- Botão canto inferior esquerdo: Conheça o belo criador -->
+  <button type="button" id="creator-btn" class="creator-float-btn" data-i18n="meetCreatorBtn">
+    Meet the handsome creator of this site
+  </button>
+
+  <!-- Botão canto inferior direito: Gerar PDF -->
+  <button type="button" id="generate-pdf-btn" class="pdf-float-btn" data-i18n="generatePdfBtn">
+    Generate PDF
+  </button>
+
+  <!-- Modal centralizado: Novo currículo ou Continuar antigo -->
+  <div id="choice-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="choice-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="choice-modal-title" data-i18n="welcomeBackTitle">Welcome back!</h2>
+        <button type="button" id="close-choice-modal" class="modal-close-x" aria-label="Close">&times;</button>
+      </div>
+
+      <!-- Etapa 1: Escolher criar novo ou continuar antigo -->
+      <div id="choice-step-main">
+        <p class="modal-desc" data-i18n="welcomeBackDesc">
+          You already have saved resumes. What would you like to do?
+        </p>
+        <div class="choice-actions">
+          <button type="button" id="btn-create-new-resume" class="btn-primary" data-i18n="createNewResumeBtn">
+            Create New Resume
+          </button>
+          <button type="button" id="btn-continue-old-resume" class="btn-secondary" data-i18n="continueOldResumeBtn">
+            Continue Previous
+          </button>
+        </div>
+      </div>
+
+      <!-- Etapa 2: Lista de todos os currículos já criados -->
+      <div id="choice-step-list" class="hidden">
+        <p class="modal-desc" data-i18n="selectResumeDesc">
+          Select a resume to edit as a new version or delete old ones:
+        </p>
+        <div id="saved-resumes-list" class="saved-resumes-list"></div>
+        <div class="modal-footer-actions">
+          <button type="button" id="btn-back-to-choice" class="btn-ghost" data-i18n="backBtn">
+            Back
+          </button>
+          <button type="button" id="btn-new-from-list" class="btn-primary" data-i18n="createNewResumeBtn">
+            Create New Resume
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Pré-visualização do PDF -->
+  <div id="pdf-preview-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pdf-preview-heading">
+    <div class="modal-card modal-pdf">
+      <div class="modal-header">
+        <div>
+          <h2 id="pdf-preview-heading" data-i18n="pdfPreviewTitle">PDF Preview</h2>
+          <small id="pdf-filename-label" class="muted-text"></small>
+        </div>
+        <button type="button" id="close-pdf-modal" class="modal-close-x" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="pdf-frame-wrapper">
+        <iframe id="pdf-preview-frame" title="PDF Preview"></iframe>
+        <div id="pdf-visual-preview" class="pdf-visual-preview hidden"></div>
+      </div>
+
+      <div class="modal-footer-actions">
+        <button type="button" id="pdf-back-edit-btn" class="btn-secondary" data-i18n="keepEditingBtn">
+          Back & Edit
+        </button>
+        <button type="button" id="pdf-download-btn" class="btn-primary" data-i18n="downloadPdfBtn">
+          Download PDF
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overlay desfocado das fotos do criador -->
+  <div id="creator-modal" class="creator-overlay hidden" role="dialog" aria-modal="true" aria-label="Creator gallery">
+    <button type="button" id="close-creator-btn" class="creator-close-btn" aria-label="Close">&times;</button>
+    <div class="creator-stage">
+      <img id="creator-img-a" class="creator-photo active" alt="Creator photo" />
+      <img id="creator-img-b" class="creator-photo" alt="Creator photo" />
+      <p id="creator-fallback" class="creator-fallback hidden"></p>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

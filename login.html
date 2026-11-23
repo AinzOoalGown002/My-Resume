@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>My Resume</title>
+  <link rel="icon" type="image/jpeg" href="img/favicon.jpg" />
+  <link rel="apple-touch-icon" href="img/favicon.jpg" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body data-page="login">
+
+  <!-- Seletor de idioma com bandeiras -->
+  <div class="top-lang-bar">
+    <div class="lang-switcher" role="group" aria-label="Language">
+      <button type="button" class="lang-btn" data-lang="en" title="English" aria-pressed="true">
+        <svg class="flag-icon" viewBox="0 0 24 16" aria-hidden="true">
+          <rect width="24" height="16" fill="#fff"/>
+          <rect y="0" width="24" height="1.23" fill="#b22234"/>
+          <rect y="2.46" width="24" height="1.23" fill="#b22234"/>
+          <rect y="4.92" width="24" height="1.23" fill="#b22234"/>
+          <rect y="7.38" width="24" height="1.23" fill="#b22234"/>
+          <rect y="9.85" width="24" height="1.23" fill="#b22234"/>
+          <rect y="12.31" width="24" height="1.23" fill="#b22234"/>
+          <rect y="14.77" width="24" height="1.23" fill="#b22234"/>
+          <rect width="10.5" height="8.62" fill="#3c3b6e"/>
+          <g fill="#fff">
+            <circle cx="2" cy="1.8" r="0.55"/><circle cx="4.2" cy="1.8" r="0.55"/><circle cx="6.4" cy="1.8" r="0.55"/><circle cx="8.6" cy="1.8" r="0.55"/>
+            <circle cx="3.1" cy="3.5" r="0.55"/><circle cx="5.3" cy="3.5" r="0.55"/><circle cx="7.5" cy="3.5" r="0.55"/>
+            <circle cx="2" cy="5.2" r="0.55"/><circle cx="4.2" cy="5.2" r="0.55"/><circle cx="6.4" cy="5.2" r="0.55"/><circle cx="8.6" cy="5.2" r="0.55"/>
+            <circle cx="3.1" cy="6.9" r="0.55"/><circle cx="5.3" cy="6.9" r="0.55"/><circle cx="7.5" cy="6.9" r="0.55"/>
+          </g>
+        </svg>
+        <span>EN</span>
+      </button>
+
+      <button type="button" class="lang-btn" data-lang="pt" title="Português" aria-pressed="false">
+        <svg class="flag-icon" viewBox="0 0 24 16" aria-hidden="true">
+          <rect width="24" height="16" fill="#009c3b"/>
+          <polygon points="12,1.6 22,8 12,14.4 2,8" fill="#ffdf00"/>
+          <circle cx="12" cy="8" r="3.7" fill="#002776"/>
+          <path d="M8.6,7.4 Q12,6.4 15.5,8.4" stroke="#fff" stroke-width="0.7" fill="none"/>
+        </svg>
+        <span>PT</span>
+      </button>
+
+      <button type="button" class="lang-btn" data-lang="it" title="Italiano" aria-pressed="false">
+        <svg class="flag-icon" viewBox="0 0 24 16" aria-hidden="true">
+          <rect width="8" height="16" x="0" fill="#009246"/>
+          <rect width="8" height="16" x="8" fill="#ffffff"/>
+          <rect width="8" height="16" x="16" fill="#ce2b37"/>
+        </svg>
+        <span>IT</span>
+      </button>
+    </div>
+  </div>
+
+  <main class="auth-wrapper">
+    <section class="auth-card">
+      <div class="brand-badge">B64 & L64</div>
+      <h1 data-i18n="loginTitle">Resume Builder</h1>
+      <p class="auth-subtitle" id="auth-subtitle" data-i18n="loginSubtitle">
+        Sign in to create or update your resume
+      </p>
+
+      <!-- Mensagem de feedback -->
+      <div id="auth-message" class="alert hidden" role="status" aria-live="polite"></div>
+
+      <!-- Formulário de Login -->
+      <form id="login-form" class="auth-form">
+        <div class="input-group">
+          <label for="login-name" data-i18n="fullNameLabel">Full Name</label>
+          <input
+            type="text"
+            id="login-name"
+            required
+            autocomplete="name"
+            data-i18n-placeholder="fullNamePlaceholder"
+            placeholder="e.g., John Smith"
+          />
+        </div>
+
+        <div class="input-group">
+          <label for="login-email" data-i18n="emailLabel">Email</label>
+          <input
+            type="email"
+            id="login-email"
+            required
+            autocomplete="email"
+            data-i18n-placeholder="emailPlaceholder"
+            placeholder="you@example.com"
+          />
+        </div>
+
+        <button type="submit" class="btn-primary btn-full" data-i18n="loginBtn">
+          Sign In
+        </button>
+
+        <div class="auth-divider">
+          <span data-i18n="newHereText">New here?</span>
+          <button type="button" id="show-register-btn" class="btn-link" data-i18n="createLoginBtn">
+            Create a login
+          </button>
+        </div>
+      </form>
+
+      <!-- Formulário de Solicitação de Cadastro -->
+      <form id="register-form" class="auth-form hidden">
+        <div class="input-group">
+          <label for="reg-name" data-i18n="fullNameLabel">Full Name</label>
+          <input
+            type="text"
+            id="reg-name"
+            required
+            autocomplete="name"
+            data-i18n-placeholder="fullNamePlaceholder"
+            placeholder="e.g., John Smith"
+          />
+        </div>
+
+        <div class="input-group">
+          <label for="reg-email" data-i18n="emailLabel">Email</label>
+          <input
+            type="email"
+            id="reg-email"
+            required
+            autocomplete="email"
+            data-i18n-placeholder="emailPlaceholder"
+            placeholder="you@example.com"
+          />
+        </div>
+
+        <button type="submit" class="btn-primary btn-full" data-i18n="continueBtn">
+          Continue
+        </button>
+
+        <div class="auth-divider">
+          <span data-i18n="alreadyHaveAccount">Already approved?</span>
+          <button type="button" id="show-login-btn" class="btn-link" data-i18n="backToLoginBtn">
+            Back to login
+          </button>
+        </div>
+      </form>
+
+      <div class="admin-shortcut">
+        <a href="permissoes.html" data-i18n="adminAreaLink">Restricted Area (B64 & L64)</a>
+      </div>
+    </section>
+  </main>
+
+  <!-- Botão canto inferior esquerdo: Conheça o belo criador -->
+  <button type="button" id="creator-btn" class="creator-float-btn" data-i18n="meetCreatorBtn">
+    Meet the handsome creator of this site
+  </button>
+
+  <!-- Overlay desfocado das fotos do criador -->
+  <div
+    id="creator-modal"
+    class="creator-overlay hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Creator Gallery"
+  >
+    <button type="button" id="close-creator-btn" class="creator-close-btn" aria-label="Close">&times;</button>
+    <div class="creator-stage">
+      <img id="creator-img-a" class="creator-photo active" alt="Creator photo" />
+      <img id="creator-img-b" class="creator-photo" alt="Creator photo" />
+      <p id="creator-fallback" class="creator-fallback hidden"></p>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

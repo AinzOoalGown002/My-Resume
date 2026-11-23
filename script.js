@@ -1,0 +1,1680 @@
+/* =========================================================
+   CONFIGURAÇÕES PRINCIPAIS — EDITE AQUI SE PRECISAR
+   ========================================================= */
+const CONFIG = {
+  // E-mail exibido na mensagem de recurso quando alguém é recusado
+  ADMIN_EMAIL: 'bruno.nakano.002@gmail.com',
+
+  // Senha para abrir a página permissoes.html
+  ADMIN_PASSWORD: 'Tohru_002*',
+
+  // Criadores e Administradores pré-cadastrados (acesso permanente, não podem ser removidos)
+  CREATOR_ADMINS: [
+    { fullName: 'Bruno Rodrigues', email: 'bruno.nakano.002@gmail.com' },
+    { fullName: 'Letícia Regina Pinheiro', email: 'Leticiavidotop24@gmail.com' }
+  ],
+
+  // Fotos do slideshow do botão "Conheça o belo criador deste site"
+  CREATOR_PHOTOS: [
+    'img/b64_foto_1.jpg',
+    'img/b64_foto_2.jpg',
+    'img/b64_foto_3.jpg',
+    'img/b64_foto_4.jpg',
+    'img/b64_foto_5.jpg',
+    'img/b64_foto_6.jpg',
+    'img/b64_foto_7.jpg'
+  ],
+
+  // Imagens do botão circular e da tela cheia em permissoes.html
+  ADMIN_SECRET_ICON: 'img/especial_icon.jpg',
+  ADMIN_SECRET_IMAGE: 'img/nosso_preciso_futuro.jpg',
+
+  // Opcional: para envio 100% automático de e-mail sem abrir seu aplicativo de e-mail
+  EMAILJS: {
+    enabled: false,
+    publicKey: 'SUA_PUBLIC_KEY',
+    serviceId: 'SEU_SERVICE_ID',
+    templateId: 'SEU_TEMPLATE_ID'
+  }
+};
+
+/* =========================================================
+   CHAVES DE ARMAZENAMENTO
+   ========================================================= */
+const KEYS = {
+  PENDING: 'b64_pending_users',
+  APPROVED: 'b64_approved_users',
+  CURRENT_USER: 'b64_current_user',
+  RESUMES: 'b64_resumes_by_email',
+  LANG: 'b64_lang',
+  ADMIN_SESSION: 'b64_admin_unlocked'
+};
+
+/* =========================================================
+   ÍCONES SVG (BANDEIRAS E CORAÇÃO PULSANTE)
+   ========================================================= */
+const FLAG_SVGS = {
+  en: `<svg class="flag-icon" viewBox="0 0 24 16" aria-hidden="true">
+    <rect width="24" height="16" fill="#fff"/>
+    <rect y="0" width="24" height="1.23" fill="#b22234"/>
+    <rect y="2.46" width="24" height="1.23" fill="#b22234"/>
+    <rect y="4.92" width="24" height="1.23" fill="#b22234"/>
+    <rect y="7.38" width="24" height="1.23" fill="#b22234"/>
+    <rect y="9.85" width="24" height="1.23" fill="#b22234"/>
+    <rect y="12.31" width="24" height="1.23" fill="#b22234"/>
+    <rect y="14.77" width="24" height="1.23" fill="#b22234"/>
+    <rect width="10.5" height="8.62" fill="#3c3b6e"/>
+  </svg>`,
+  pt: `<svg class="flag-icon" viewBox="0 0 24 16" aria-hidden="true">
+    <rect width="24" height="16" fill="#009c3b"/>
+    <polygon points="12,1.6 22,8 12,14.4 2,8" fill="#ffdf00"/>
+    <circle cx="12" cy="8" r="3.7" fill="#002776"/>
+  </svg>`,
+  it: `<svg class="flag-icon" viewBox="0 0 24 16" aria-hidden="true">
+    <rect width="8" height="16" x="0" fill="#009246"/>
+    <rect width="8" height="16" x="8" fill="#ffffff"/>
+    <rect width="8" height="16" x="16" fill="#ce2b37"/>
+  </svg>`
+};
+
+const PULSING_HEART_HTML = `<span class="pulsing-heart" aria-label="Amor">
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+  </svg>
+</span>`;
+
+/* =========================================================
+   TRADUÇÕES (INGLÊS PADRÃO, PORTUGUÊS E ITALIANO)
+   — Traduz SOMENTE a interface do site, nunca o currículo —
+   ========================================================= */
+const TRANSLATIONS = {
+  en: {
+    loginTitle: 'Resume Builder',
+    loginSubtitle: 'Sign in to create or update your resume',
+    registerSubtitle: 'Request access to start creating your resumes',
+    fullNameLabel: 'Full Name',
+    fullNamePlaceholder: 'e.g., Peter Parker',
+    emailLabel: 'Email',
+    emailPlaceholder: 'you@example.com',
+    loginBtn: 'Sign In',
+    newHereText: 'New here?',
+    createLoginBtn: 'Create a login',
+    continueBtn: 'Continue',
+    alreadyHaveAccount: 'Already approved?',
+    backToLoginBtn: 'Back to login',
+    adminAreaLink: 'Restricted Area (B64 & L64)',
+    adminHeaderBtn: 'Restricted Area',
+    meetCreatorBtn: 'Meet the handsome creator of this site',
+    sentToB64: 'Your registration has been sent to B64 & L64! Please wait for approval by email.',
+    alreadyApprovedMsg: 'This email is already approved! You can sign in normally.',
+    alreadyPendingMsg: 'A request with this email has already been sent to B64 & L64.',
+    loginNotFoundMsg: 'Account not found or not yet approved by B64 & L64.',
+    loginPendingMsg: 'Your registration is still awaiting approval from B64 & L64.',
+    myResumesBtn: 'My Resumes',
+    logoutBtn: 'Logout',
+    savedStatus: 'Saved',
+    savingStatus: 'Saving...',
+    editTooltip: 'Edit / Lock',
+    subtitlePlaceholder: 'e.g., Biological Sciences Student | Web Developer | Paleontologist...',
+    phonePlaceholder: 'Phone (e.g., +1 (555) 123-4567)',
+    contactEmailPlaceholder: 'Email (e.g., you@example.com)',
+    sectionTitlePlaceholder: 'Section title (e.g., Professional Objective:)',
+    sectionBodyPlaceholder: 'Write anything you want here...',
+    bulletListBtn: 'Bullet List',
+    insertDateBtn: 'Insert Date',
+    dateStartLabel: 'Start',
+    dateEndLabel: 'End',
+    datePresentLabel: 'Until present',
+    dateApplyBtn: 'Insert',
+    presentWord: 'Present',
+    addBalloonTooltip: 'Add new section',
+    generatePdfBtn: 'Generate PDF',
+    welcomeBackTitle: 'Welcome back!',
+    welcomeBackDesc: 'You already have saved resumes. What would you like to do?',
+    createNewResumeBtn: 'Create New Resume',
+    continueOldResumeBtn: 'Continue Previous',
+    selectResumeDesc: 'Select a resume to edit as a new version or delete old ones:',
+    backBtn: 'Back',
+    openBtn: 'Edit',
+    currentOpenBtn: 'Current',
+    deleteBtn: 'Delete',
+    confirmDeleteResume: 'Are you sure you want to delete this resume? Subsequent versions will be automatically renumbered.',
+    pdfPreviewTitle: 'PDF Preview',
+    keepEditingBtn: 'Back & Edit',
+    downloadPdfBtn: 'Download PDF',
+    generatingPdfText: 'Generating PDF...',
+    versionLabel: 'Version',
+    creatorPhotoMissing: 'Add your photos (foto1.jpg, foto2.jpg...) inside the "img" folder.'
+  },
+  pt: {
+    loginTitle: 'Criador de Currículos',
+    loginSubtitle: 'Faça login para criar ou atualizar seu currículo',
+    registerSubtitle: 'Solicite seu cadastro para liberar o acesso',
+    fullNameLabel: 'Nome e Sobrenome',
+    fullNamePlaceholder: 'Ex: Bruno Rodrigues',
+    emailLabel: 'E-mail',
+    emailPlaceholder: 'voce@exemplo.com',
+    loginBtn: 'Entrar',
+    newHereText: 'É novo por aqui?',
+    createLoginBtn: 'Criar um login',
+    continueBtn: 'Continuar',
+    alreadyHaveAccount: 'Já tem acesso liberado?',
+    backToLoginBtn: 'Voltar para o login',
+    adminAreaLink: 'Área Restrita (B64 & L64)',
+    adminHeaderBtn: 'Área Restrita',
+    meetCreatorBtn: 'Conheça o belo criador deste site',
+    sentToB64: 'Seu cadastro foi enviado para B64 & L64! Aguarde a aprovação por e-mail.',
+    alreadyApprovedMsg: 'Este e-mail já está aprovado! Você já pode fazer login.',
+    alreadyPendingMsg: 'Já existe uma solicitação pendente para este e-mail em B64 & L64.',
+    loginNotFoundMsg: 'Cadastro não encontrado ou ainda não aprovado por B64 & L64.',
+    loginPendingMsg: 'Seu cadastro ainda está aguardando aprovação de B64 & L64.',
+    myResumesBtn: 'Meus Currículos',
+    logoutBtn: 'Sair',
+    savedStatus: 'Salvo',
+    savingStatus: 'Salvando...',
+    editTooltip: 'Editar / Concluir',
+    subtitlePlaceholder: 'Ex: Estudante de Ciências Biológicas | Desenvolvedor Web | Paleontólogo...',
+    phonePlaceholder: 'Telefone (Ex: +55 (12) 99999-9999)',
+    contactEmailPlaceholder: 'E-mail (Ex: voce@exemplo.com)',
+    sectionTitlePlaceholder: 'Título da seção (Ex: Objetivo Profissional:)',
+    sectionBodyPlaceholder: 'Preencha aqui o que quiser...',
+    bulletListBtn: 'Lista com pontos',
+    insertDateBtn: 'Inserir Data',
+    dateStartLabel: 'Início',
+    dateEndLabel: 'Conclusão',
+    datePresentLabel: 'Até o presente momento',
+    dateApplyBtn: 'Inserir',
+    presentWord: 'Presente',
+    addBalloonTooltip: 'Adicionar novo balão',
+    generatePdfBtn: 'Gerar PDF',
+    welcomeBackTitle: 'Que bom te ver de novo!',
+    welcomeBackDesc: 'Você já possui currículos criados. O que deseja fazer?',
+    createNewResumeBtn: 'Criar um novo',
+    continueOldResumeBtn: 'Continuar o antigo',
+    selectResumeDesc: 'Escolha um currículo para atualizar em uma nova versão ou exclua os que não quiser mais:',
+    backBtn: 'Voltar',
+    openBtn: 'Editar',
+    currentOpenBtn: 'Atual',
+    deleteBtn: 'Excluir',
+    confirmDeleteResume: 'Tem certeza que deseja excluir este currículo? As versões seguintes serão renumeradas automaticamente.',
+    pdfPreviewTitle: 'Pré-visualização do PDF',
+    keepEditingBtn: 'Voltar e Editar',
+    downloadPdfBtn: 'Baixar PDF',
+    generatingPdfText: 'Gerando PDF...',
+    versionLabel: 'Versão',
+    creatorPhotoMissing: 'Coloque suas fotos (foto1.jpg, foto2.jpg...) dentro da pasta "img".'
+  },
+  it: {
+    loginTitle: 'Creatore di Curriculum',
+    loginSubtitle: 'Accedi per creare o aggiornare il tuo curriculum',
+    registerSubtitle: 'Richiedi la registrazione per iniziare',
+    fullNameLabel: 'Nome e Cognome',
+    fullNamePlaceholder: 'Es: Letícia Vidotto',
+    emailLabel: 'Email',
+    emailPlaceholder: 'nomecognome@esempio.com',
+    loginBtn: 'Accedi',
+    newHereText: 'Nuovo qui?',
+    createLoginBtn: 'Crea un accesso',
+    continueBtn: 'Continua',
+    alreadyHaveAccount: 'Già approvato?',
+    backToLoginBtn: 'Torna al login',
+    adminAreaLink: 'Area Riservata (B64 & L64)',
+    adminHeaderBtn: 'Area Riservata',
+    meetCreatorBtn: 'Conosci il bellissimo creatore di questo sito',
+    sentToB64: 'La tua registrazione è stata inviata a B64 & L64! Attendi l’approvazione via email.',
+    alreadyApprovedMsg: 'Questa email è già approvata! Puoi accedere normalmente.',
+    alreadyPendingMsg: 'Una richiesta con questa email è già stata inviata a B64 & L64.',
+    loginNotFoundMsg: 'Account non trovato o non ancora approvato da B64 & L64.',
+    loginPendingMsg: 'La tua registrazione è ancora in attesa di approvazione da B64 & L64.',
+    myResumesBtn: 'I Miei Curriculum',
+    logoutBtn: 'Esci',
+    savedStatus: 'Salvato',
+    savingStatus: 'Salvataggio...',
+    editTooltip: 'Modifica / Blocca',
+    subtitlePlaceholder: 'Es: Studente di Scienze Biologiche | Sviluppatore Web | Paleontologo...',
+    phonePlaceholder: 'Telefono (Es: +39 333 123 4567)',
+    contactEmailPlaceholder: 'Email (Es: tu@esempio.com)',
+    sectionTitlePlaceholder: 'Titolo della sezione (Es: Obiettivo Professionale:)',
+    sectionBodyPlaceholder: 'Scrivi qui tutto ciò che desideri...',
+    bulletListBtn: 'Elenco puntato',
+    insertDateBtn: 'Inserisci Data',
+    dateStartLabel: 'Inizio',
+    dateEndLabel: 'Fine',
+    datePresentLabel: 'Fino ad oggi',
+    dateApplyBtn: 'Inserisci',
+    presentWord: 'Presente',
+    addBalloonTooltip: 'Aggiungi nuova sezione',
+    generatePdfBtn: 'Genera PDF',
+    welcomeBackTitle: 'Bentornato!',
+    welcomeBackDesc: 'Hai già dei curriculum salvati. Cosa preferisci fare?',
+    createNewResumeBtn: 'Crea Nuovo',
+    continueOldResumeBtn: 'Continua Precedente',
+    selectResumeDesc: 'Scegli un curriculum da aggiornare come nuova versione o elimina le vecchie:',
+    backBtn: 'Indietro',
+    openBtn: 'Modifica',
+    currentOpenBtn: 'Attuale',
+    deleteBtn: 'Elimina',
+    confirmDeleteResume: 'Sei sicuro di voler eliminare questo curriculum? Le versioni successive verranno rinumerate automaticamente.',
+    pdfPreviewTitle: 'Anteprima PDF',
+    keepEditingBtn: 'Torna a Modificare',
+    downloadPdfBtn: 'Scarica PDF',
+    generatingPdfText: 'Generazione PDF...',
+    versionLabel: 'Versione',
+    creatorPhotoMissing: 'Aggiungi le tue foto (foto1.jpg, foto2.jpg...) nella cartella "img".'
+  }
+};
+
+/* =========================================================
+   TEMPLATES DE E-MAIL POR IDIOMA (EN, PT, IT)
+   ========================================================= */
+function buildDecisionEmail(user, accepted) {
+  const lang = user.lang && TRANSLATIONS[user.lang] ? user.lang : 'en';
+  const name = user.fullName;
+  const adminEmail = CONFIG.ADMIN_EMAIL;
+
+  const templates = {
+    en: {
+      accepted: {
+        subject: 'Registration Approved! Your access to B64 & L64 is now active',
+        message:
+          `Hello, ${name}!\n\n` +
+          `Great news: your registration has been approved by B64 & L64!\n` +
+          `You can now access the website using your name and email to create, update, and download your resumes whenever you need.\n\n` +
+          `Welcome aboard!\n` +
+          `B64 & L64`
+      },
+      rejected: {
+        subject: 'Update on your B64 & L64 access request',
+        message:
+          `Hello, ${name}.\n\n` +
+          `Thank you very much for your interest in joining our resume platform.\n` +
+          `At this moment, your login request was declined and access could not be granted.\n\n` +
+          `Please don't be discouraged! If you are truly interested and would like to appeal this decision, feel completely free to send me an email telling me a little bit about yourself and why I should approve your registration. I will read your message with great care and attention to decide whether to reconsider!\n\n` +
+          `My contact email: ${adminEmail}\n\n` +
+          `Warm regards,\n` +
+          `B64 & L64`
+      }
+    },
+    pt: {
+      accepted: {
+        subject: 'Cadastro Aceito! Seu acesso ao B64 & L64 foi liberado',
+        message:
+          `Olá, ${name}!\n\n` +
+          `Temos uma ótima notícia: o seu cadastro foi aceito por B64 & L64!\n` +
+          `Você já pode acessar o site usando o seu nome e e-mail para criar, atualizar e baixar seus currículos sempre que precisar.\n\n` +
+          `Seja muito bem-vindo(a)!\n` +
+          `B64 & L64`
+      },
+      rejected: {
+        subject: 'Sobre sua solicitação de acesso ao B64 & L64',
+        message:
+          `Olá, ${name}.\n\n` +
+          `Agradecemos muito o seu interesse em fazer parte da nossa plataforma de currículos.\n` +
+          `No momento, o seu login foi recusado e o acesso não pôde ser liberado.\n\n` +
+          `Mas não desanime! Se você realmente tiver interesse e quiser recorrer dessa decisão, fique totalmente à vontade para me mandar um e-mail contando um pouquinho sobre você e explicando por que eu deveria aceitar o seu cadastro. Vou ler sua mensagem com muita atenção e carinho para decidir se volto atrás!\n\n` +
+          `Meu e-mail para contato: ${adminEmail}\n\n` +
+          `Um grande abraço,\n` +
+          `B64 & L64`
+      }
+    },
+    it: {
+      accepted: {
+        subject: 'Registrazione Approvata! Il tuo accesso a B64 & L64 è ora attivo',
+        message:
+          `Ciao, ${name}!\n\n` +
+          `Abbiamo un’ottima notizia: la tua registrazione è stata approvata da B64 & L64!\n` +
+          `Ora puoi accedere al sito utilizzando il tuo nome e la tua email per creare, aggiornare e scaricare i tuoi curriculum ogni volta che vuoi.\n\n` +
+          `Benvenuto/a a bordo!\n` +
+          `B64 & L64`
+      },
+      rejected: {
+        subject: 'Aggiornamento sulla tua richiesta di accesso a B64 & L64',
+        message:
+          `Ciao, ${name}.\n\n` +
+          `Ti ringraziamo molto per l’interesse dimostrato verso la nostra piattaforma di curriculum.\n` +
+          `Al momento, la tua richiesta di accesso è stata rifiutata e non è stato possibile abilitare il tuo account.\n\n` +
+          `Ma non scoraggiarti! Se sei davvero interessato/a e desideri fare ricorso contro questa decisione, sentiti completamente libero/a di inviarmi un’email raccontandomi un po’ di te e spiegandomi perché dovrei accettare la tua registrazione. Leggerò il tuo messaggio con grande attenzione e piacere per valutare se tornare indietro sulla mia decisione!\n\n` +
+          `La mia email di contatto: ${adminEmail}\n\n` +
+          `Un caro saluto,\n` +
+          `B64 & L64`
+      }
+    }
+  };
+
+  return accepted ? templates[lang].accepted : templates[lang].rejected;
+}
+
+/* =========================================================
+   FORMATAÇÃO AUTOMÁTICA DE TELEFONE POR PAÍS (EN, PT, IT)
+   ========================================================= */
+function formatPhoneByLang(rawValue, lang) {
+  let cleaned = String(rawValue || '');
+
+  if (lang === 'pt') {
+    const hadPrefix = /^\+55\b/.test(cleaned);
+    cleaned = cleaned.replace(/^\+55\s*/, '');
+    let digits = cleaned.replace(/\D/g, '');
+    if (!hadPrefix && digits.length > 11 && digits.startsWith('55')) {
+      digits = digits.slice(2);
+    }
+    digits = digits.slice(0, 11);
+    if (!digits) return '';
+    if (digits.length <= 2) return `+55 (${digits}`;
+    if (digits.length <= 6) return `+55 (${digits.slice(0, 2)}) ${digits.slice(2)}`;
+    if (digits.length <= 10) return `+55 (${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+    return `+55 (${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+  }
+
+  if (lang === 'it') {
+    const hadPrefix = /^\+39\b/.test(cleaned);
+    cleaned = cleaned.replace(/^\+39\s*/, '');
+    let digits = cleaned.replace(/\D/g, '');
+    if (!hadPrefix && digits.length > 10 && digits.startsWith('39')) {
+      digits = digits.slice(2);
+    }
+    digits = digits.slice(0, 10);
+    if (!digits) return '';
+    if (digits.length <= 3) return `+39 ${digits}`;
+    if (digits.length <= 6) return `+39 ${digits.slice(0, 3)} ${digits.slice(3)}`;
+    return `+39 ${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+  }
+
+  const hadPrefix = /^\+1\b/.test(cleaned);
+  cleaned = cleaned.replace(/^\+1\s*/, '');
+  let digits = cleaned.replace(/\D/g, '');
+  if (!hadPrefix && digits.length > 10 && digits.startsWith('1')) {
+    digits = digits.slice(1);
+  }
+  digits = digits.slice(0, 10);
+  if (!digits) return '';
+  if (digits.length <= 3) return `+1 (${digits}`;
+  if (digits.length <= 6) return `+1 (${digits.slice(0, 3)}) ${digits.slice(3)}`;
+  return `+1 (${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+}
+
+/* =========================================================
+   UTILITÁRIOS GERAIS, ADMINS PRÉ-CADASTRADOS E IDIOMA
+   ========================================================= */
+function normalizeEmail(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
+function findCreatorAdmin(email) {
+  const target = normalizeEmail(email);
+  return CONFIG.CREATOR_ADMINS.find((admin) => normalizeEmail(admin.email) === target) || null;
+}
+
+function isCreatorAdmin(email) {
+  return Boolean(findCreatorAdmin(email));
+}
+
+function isTouchOrTabletDevice() {
+  return (
+    window.matchMedia('(pointer: coarse)').matches ||
+    /Android|iPhone|iPad|iPod|Tablet/i.test(navigator.userAgent)
+  );
+}
+
+function getLang() {
+  return sessionStorage.getItem(KEYS.LANG) || 'en';
+}
+
+function t(key) {
+  const lang = getLang();
+  return (TRANSLATIONS[lang] && TRANSLATIONS[lang][key]) || TRANSLATIONS.en[key] || key;
+}
+
+function setLang(lang) {
+  if (!TRANSLATIONS[lang]) return;
+  sessionStorage.setItem(KEYS.LANG, lang);
+  applyTranslations();
+}
+
+function applyTranslations() {
+  const lang = getLang();
+  document.documentElement.lang = lang;
+
+  document.querySelectorAll('.lang-btn').forEach((btn) => {
+    const isActive = btn.dataset.lang === lang;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', String(isActive));
+  });
+
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    el.textContent = t(el.dataset.i18n);
+  });
+
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    el.placeholder = t(el.dataset.i18nPlaceholder);
+  });
+
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+    el.title = t(el.dataset.i18nTitle);
+  });
+
+  const regForm = document.getElementById('register-form');
+  const authSubtitle = document.getElementById('auth-subtitle');
+  if (regForm && authSubtitle) {
+    authSubtitle.textContent = regForm.classList.contains('hidden')
+      ? t('loginSubtitle')
+      : t('registerSubtitle');
+  }
+}
+
+function readJSON(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJSON(key, data) {
+  localStorage.setItem(key, JSON.stringify(data));
+}
+
+function getFirstName(fullName) {
+  const first = (fullName || 'Usuario').trim().split(/\s+/)[0] || 'Usuario';
+  return first.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]/g, '') || 'Usuario';
+}
+
+function autoResizeTextarea(el) {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = el.scrollHeight + 'px';
+}
+
+/* =========================================================
+   BOTÃO "CONHEÇA O BELO CRIADOR DESTE SITE" (SLIDESHOW 2s)
+   ========================================================= */
+function initCreatorModal() {
+  const btn = document.getElementById('creator-btn');
+  const modal = document.getElementById('creator-modal');
+  const closeBtn = document.getElementById('close-creator-btn');
+  const imgA = document.getElementById('creator-img-a');
+  const imgB = document.getElementById('creator-img-b');
+  const fallback = document.getElementById('creator-fallback');
+
+  if (!btn || !modal) return;
+
+  let slideTimer = null;
+  let currentIndex = 0;
+  let showingA = true;
+
+  function showPhoto(index) {
+    const photos = CONFIG.CREATOR_PHOTOS;
+    if (!photos || photos.length === 0) {
+      fallback.textContent = t('creatorPhotoMissing');
+      fallback.classList.remove('hidden');
+      imgA.classList.remove('active');
+      imgB.classList.remove('active');
+      return;
+    }
+
+    const src = photos[index % photos.length];
+    const incoming = showingA ? imgB : imgA;
+    const outgoing = showingA ? imgA : imgB;
+
+    incoming.onerror = () => {
+      fallback.textContent = t('creatorPhotoMissing');
+      fallback.classList.remove('hidden');
+    };
+    incoming.onload = () => {
+      fallback.classList.add('hidden');
+    };
+
+    incoming.src = src;
+    incoming.classList.add('active');
+    outgoing.classList.remove('active');
+    showingA = !showingA;
+  }
+
+  function openSlideshow() {
+    modal.classList.remove('hidden');
+    currentIndex = 0;
+    showingA = false;
+    showPhoto(0);
+
+    clearInterval(slideTimer);
+    if (CONFIG.CREATOR_PHOTOS.length > 1) {
+      slideTimer = setInterval(() => {
+        currentIndex = (currentIndex + 1) % CONFIG.CREATOR_PHOTOS.length;
+        showPhoto(currentIndex);
+      }, 2000);
+    }
+  }
+
+  function closeSlideshow() {
+    modal.classList.add('hidden');
+    clearInterval(slideTimer);
+  }
+
+  btn.addEventListener('click', openSlideshow);
+  closeBtn.addEventListener('click', closeSlideshow);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) closeSlideshow();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+      closeSlideshow();
+    }
+  });
+}
+
+/* =========================================================
+   PÁGINA 1: LOGIN E SOLICITAÇÃO DE CADASTRO (login.html)
+   ========================================================= */
+function initLoginPage() {
+  const loginForm = document.getElementById('login-form');
+  const registerForm = document.getElementById('register-form');
+  const showRegisterBtn = document.getElementById('show-register-btn');
+  const showLoginBtn = document.getElementById('show-login-btn');
+  const messageBox = document.getElementById('auth-message');
+
+  function showMessage(text, type = 'info') {
+    messageBox.textContent = text;
+    messageBox.className = `alert ${type}`;
+  }
+
+  function clearMessage() {
+    messageBox.className = 'alert hidden';
+  }
+
+  showRegisterBtn.addEventListener('click', () => {
+    loginForm.classList.add('hidden');
+    registerForm.classList.remove('hidden');
+    clearMessage();
+    applyTranslations();
+  });
+
+  showLoginBtn.addEventListener('click', () => {
+    registerForm.classList.add('hidden');
+    loginForm.classList.remove('hidden');
+    clearMessage();
+    applyTranslations();
+  });
+
+  registerForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fullName = document.getElementById('reg-name').value.trim();
+    const rawEmail = document.getElementById('reg-email').value.trim();
+    const email = normalizeEmail(rawEmail);
+
+    if (!fullName || !email) return;
+
+    const approved = readJSON(KEYS.APPROVED, []);
+    const pending = readJSON(KEYS.PENDING, []);
+
+    if (isCreatorAdmin(email) || approved.some((u) => normalizeEmail(u.email) === email)) {
+      showMessage(t('alreadyApprovedMsg'), 'info');
+      return;
+    }
+
+    if (pending.some((u) => normalizeEmail(u.email) === email)) {
+      showMessage(t('alreadyPendingMsg'), 'info');
+      return;
+    }
+
+    pending.push({
+      id: Date.now().toString(),
+      fullName,
+      email,
+      displayEmail: rawEmail,
+      lang: getLang(),
+      requestedAt: new Date().toISOString()
+    });
+
+    writeJSON(KEYS.PENDING, pending);
+    registerForm.reset();
+    showMessage(t('sentToB64'), 'success');
+  });
+
+  loginForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fullName = document.getElementById('login-name').value.trim();
+    const rawEmail = document.getElementById('login-email').value.trim();
+    const email = normalizeEmail(rawEmail);
+
+    const creatorAdmin = findCreatorAdmin(email);
+    if (creatorAdmin) {
+      writeJSON(KEYS.CURRENT_USER, {
+        fullName: fullName || creatorAdmin.fullName,
+        email: normalizeEmail(creatorAdmin.email),
+        displayEmail: creatorAdmin.email
+      });
+      window.location.href = 'index.html';
+      return;
+    }
+
+    const approved = readJSON(KEYS.APPROVED, []);
+    const pending = readJSON(KEYS.PENDING, []);
+
+    const matchedUser = approved.find((u) => normalizeEmail(u.email) === email);
+
+    if (matchedUser) {
+      writeJSON(KEYS.CURRENT_USER, {
+        fullName: fullName || matchedUser.fullName,
+        email: normalizeEmail(matchedUser.email),
+        displayEmail: matchedUser.displayEmail || rawEmail || matchedUser.email
+      });
+      window.location.href = 'index.html';
+      return;
+    }
+
+    if (pending.some((u) => normalizeEmail(u.email) === email)) {
+      showMessage(t('loginPendingMsg'), 'info');
+      return;
+    }
+
+    showMessage(t('loginNotFoundMsg'), 'error');
+  });
+}
+
+/* =========================================================
+   PÁGINA 3: PAINEL RESTRITO DE PERMISSÕES (permissoes.html)
+   ========================================================= */
+function initAdminPage() {
+  const gate = document.getElementById('admin-gate');
+  const panel = document.getElementById('admin-panel');
+  const gateForm = document.getElementById('admin-login-form');
+  const gateMsg = document.getElementById('admin-gate-msg');
+  const passInput = document.getElementById('admin-password');
+  const logoutBtn = document.getElementById('admin-logout-btn');
+  const gateBackEditor = document.getElementById('gate-back-editor');
+  const creatorsBody = document.getElementById('creators-table-body');
+  const pendingBody = document.getElementById('pending-table-body');
+  const approvedBody = document.getElementById('approved-table-body');
+  const toast = document.getElementById('admin-toast');
+
+  const secretBtn = document.getElementById('secret-image-btn');
+  const secretBtnIcon = document.getElementById('secret-btn-icon');
+  const secretBtnFallback = document.getElementById('secret-btn-fallback');
+  const secretModal = document.getElementById('secret-image-modal');
+  const closeSecretModal = document.getElementById('close-secret-modal');
+  const secretFullscreenImg = document.getElementById('secret-fullscreen-img');
+  const secretFullscreenFallback = document.getElementById('secret-fullscreen-fallback');
+
+  const loggedUser = readJSON(KEYS.CURRENT_USER, null);
+  if (gateBackEditor && loggedUser && loggedUser.email) {
+    gateBackEditor.classList.remove('hidden');
+  }
+
+  function lockPanel() {
+    sessionStorage.removeItem(KEYS.ADMIN_SESSION);
+    panel.classList.add('hidden');
+    gate.classList.remove('hidden');
+    if (secretModal) secretModal.classList.add('hidden');
+    if (passInput) passInput.value = '';
+    if (creatorsBody) creatorsBody.innerHTML = '';
+    if (pendingBody) pendingBody.innerHTML = '';
+    if (approvedBody) approvedBody.innerHTML = '';
+  }
+
+  function unlockPanel() {
+    sessionStorage.setItem(KEYS.ADMIN_SESSION, '1');
+    gate.classList.add('hidden');
+    panel.classList.remove('hidden');
+    renderTables();
+  }
+
+  function syncAdminState() {
+    if (sessionStorage.getItem(KEYS.ADMIN_SESSION) === '1') {
+      gate.classList.add('hidden');
+      panel.classList.remove('hidden');
+      renderTables();
+    } else {
+      lockPanel();
+    }
+  }
+
+  if (secretBtnIcon) {
+    secretBtnIcon.onerror = () => {
+      secretBtnIcon.classList.add('hidden');
+      secretBtnFallback.classList.remove('hidden');
+    };
+    secretBtnIcon.onload = () => {
+      secretBtnIcon.classList.remove('hidden');
+      secretBtnFallback.classList.add('hidden');
+    };
+    secretBtnIcon.src = CONFIG.ADMIN_SECRET_ICON;
+  }
+
+  if (secretBtn && secretModal) {
+    secretBtn.addEventListener('click', () => {
+      secretFullscreenImg.onerror = () => {
+        secretFullscreenImg.classList.add('hidden');
+        secretFullscreenFallback.classList.remove('hidden');
+      };
+      secretFullscreenImg.onload = () => {
+        secretFullscreenImg.classList.remove('hidden');
+        secretFullscreenFallback.classList.add('hidden');
+      };
+      secretFullscreenImg.src = CONFIG.ADMIN_SECRET_IMAGE;
+      secretModal.classList.remove('hidden');
+    });
+
+    closeSecretModal.addEventListener('click', () => {
+      secretModal.classList.add('hidden');
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !secretModal.classList.contains('hidden')) {
+        secretModal.classList.add('hidden');
+      }
+    });
+  }
+
+  if (CONFIG.EMAILJS.enabled && window.emailjs) {
+    emailjs.init({ publicKey: CONFIG.EMAILJS.publicKey });
+  }
+
+  function showToast(text, type = 'success') {
+    toast.textContent = text;
+    toast.className = `alert ${type}`;
+    setTimeout(() => {
+      toast.className = 'alert hidden';
+    }, 6000);
+  }
+
+  gateForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const pass = passInput.value;
+    if (pass === CONFIG.ADMIN_PASSWORD) {
+      gateMsg.className = 'alert hidden';
+      passInput.value = '';
+      unlockPanel();
+    } else {
+      gateMsg.textContent = 'Senha incorreta. Acesso negado.';
+      gateMsg.className = 'alert error';
+    }
+  });
+
+  logoutBtn.addEventListener('click', () => {
+    lockPanel();
+  });
+
+  async function sendDecisionEmail(user, accepted) {
+    const langCode = (user.lang || 'en').toUpperCase();
+    const { subject, message } = buildDecisionEmail(user, accepted);
+
+    if (CONFIG.EMAILJS.enabled && window.emailjs) {
+      try {
+        await emailjs.send(CONFIG.EMAILJS.serviceId, CONFIG.EMAILJS.templateId, {
+          to_name: user.fullName,
+          to_email: user.email,
+          subject,
+          message
+        });
+        showToast(`E-mail em ${langCode} enviado automaticamente para ${user.email}!`, 'success');
+        return;
+      } catch (err) {
+        console.error('Erro no EmailJS:', err);
+      }
+    }
+
+    const mailtoUrl = `mailto:${encodeURIComponent(user.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`;
+    window.open(mailtoUrl, '_blank');
+    showToast(
+      `Decisão salva! E-mail preparado em ${langCode} para ${user.email}.`,
+      'info'
+    );
+  }
+
+  function renderLangBadge(lang) {
+    const safeLang = FLAG_SVGS[lang] ? lang : 'en';
+    return `<span class="user-lang-badge">${FLAG_SVGS[safeLang]}${safeLang.toUpperCase()}</span>`;
+  }
+
+  function renderTables() {
+    if (creatorsBody) {
+      creatorsBody.innerHTML = '';
+      CONFIG.CREATOR_ADMINS.forEach((admin) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(admin.fullName)}</strong>${PULSING_HEART_HTML}</td>
+          <td>${escapeHtml(admin.email)}</td>
+          <td><span class="permanent-badge">Acesso Permanente</span></td>
+        `;
+        creatorsBody.appendChild(tr);
+      });
+    }
+
+    const pending = readJSON(KEYS.PENDING, []).filter((u) => !isCreatorAdmin(u.email));
+    const approved = readJSON(KEYS.APPROVED, []).filter((u) => !isCreatorAdmin(u.email));
+
+    pendingBody.innerHTML = '';
+    if (pending.length === 0) {
+      pendingBody.innerHTML = `<tr><td colspan="3" class="empty-row">Nenhuma solicitação pendente no momento.</td></tr>`;
+    } else {
+      pending.forEach((user) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(user.fullName)}</strong>${renderLangBadge(user.lang)}</td>
+          <td>${escapeHtml(user.displayEmail || user.email)}</td>
+          <td>
+            <div class="table-actions">
+              <button type="button" class="btn-accept">Aceitar</button>
+              <button type="button" class="btn-reject">Recusar</button>
+            </div>
+          </td>
+        `;
+
+        tr.querySelector('.btn-accept').addEventListener('click', () => {
+          const updatedPending = readJSON(KEYS.PENDING, []).filter((u) => normalizeEmail(u.email) !== normalizeEmail(user.email));
+          const updatedApproved = readJSON(KEYS.APPROVED, []);
+          if (!updatedApproved.some((u) => normalizeEmail(u.email) === normalizeEmail(user.email))) {
+            updatedApproved.push({
+              fullName: user.fullName,
+              email: normalizeEmail(user.email),
+              displayEmail: user.displayEmail || user.email,
+              lang: user.lang || 'en',
+              approvedAt: new Date().toISOString()
+            });
+          }
+          writeJSON(KEYS.PENDING, updatedPending);
+          writeJSON(KEYS.APPROVED, updatedApproved);
+          renderTables();
+          sendDecisionEmail(user, true);
+        });
+
+        tr.querySelector('.btn-reject').addEventListener('click', () => {
+          const updatedPending = readJSON(KEYS.PENDING, []).filter((u) => normalizeEmail(u.email) !== normalizeEmail(user.email));
+          writeJSON(KEYS.PENDING, updatedPending);
+          renderTables();
+          sendDecisionEmail(user, false);
+        });
+
+        pendingBody.appendChild(tr);
+      });
+    }
+
+    approvedBody.innerHTML = '';
+    if (approved.length === 0) {
+      approvedBody.innerHTML = `<tr><td colspan="3" class="empty-row">Nenhum usuário aprovado ainda.</td></tr>`;
+    } else {
+      approved.forEach((user) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${escapeHtml(user.fullName)}${renderLangBadge(user.lang)}</td>
+          <td>${escapeHtml(user.displayEmail || user.email)}</td>
+          <td>
+            <button type="button" class="btn-reject">Remover acesso</button>
+          </td>
+        `;
+        tr.querySelector('.btn-reject').addEventListener('click', () => {
+          const updatedApproved = readJSON(KEYS.APPROVED, []).filter((u) => normalizeEmail(u.email) !== normalizeEmail(user.email));
+          writeJSON(KEYS.APPROVED, updatedApproved);
+          renderTables();
+          showToast(`Acesso de ${user.fullName} removido.`, 'info');
+        });
+        approvedBody.appendChild(tr);
+      });
+    }
+  }
+
+  syncAdminState();
+  window.addEventListener('pageshow', syncAdminState);
+  window.addEventListener('popstate', syncAdminState);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncAdminState();
+  });
+}
+
+/* =========================================================
+   PÁGINA 2: CRIADOR E EDITOR DE CURRÍCULOS (index.html)
+   ========================================================= */
+function initBuilderPage() {
+  const currentUser = readJSON(KEYS.CURRENT_USER, null);
+  if (!currentUser || !currentUser.email) {
+    window.location.href = 'login.html';
+    return;
+  }
+
+  const headerAdminBtn = document.getElementById('header-admin-btn');
+  if (headerAdminBtn && isCreatorAdmin(currentUser.email)) {
+    headerAdminBtn.classList.remove('hidden');
+  }
+
+  function getDefaultDisplayEmail() {
+    const creatorAdmin = findCreatorAdmin(currentUser.email);
+    if (creatorAdmin) return creatorAdmin.email;
+    return currentUser.displayEmail || currentUser.email;
+  }
+
+  const titleInput = document.getElementById('resume-title');
+  const editTitleBtn = document.getElementById('edit-title-btn');
+  const subtitleInput = document.getElementById('resume-subtitle');
+  const editSubtitleBtn = document.getElementById('edit-subtitle-btn');
+  const contactBox = document.getElementById('contact-box');
+  const phoneInput = document.getElementById('resume-phone');
+  const contactEmailInput = document.getElementById('resume-email');
+  const editContactBtn = document.getElementById('edit-contact-btn');
+
+  const balloonsContainer = document.getElementById('balloons-container');
+  const addBalloonBtn = document.getElementById('add-balloon-btn');
+  const fileBadge = document.getElementById('active-file-badge');
+  const saveStatus = document.getElementById('save-status');
+  const logoutBtn = document.getElementById('logout-btn');
+  const openResumesBtn = document.getElementById('open-resumes-btn');
+
+  // Modais
+  const choiceModal = document.getElementById('choice-modal');
+  const closeChoiceBtn = document.getElementById('close-choice-modal');
+  const choiceStepMain = document.getElementById('choice-step-main');
+  const choiceStepList = document.getElementById('choice-step-list');
+  const savedListEl = document.getElementById('saved-resumes-list');
+
+  const pdfModal = document.getElementById('pdf-preview-modal');
+  const pdfFrame = document.getElementById('pdf-preview-frame');
+  let pdfVisualPreview = document.getElementById('pdf-visual-preview');
+  if (!pdfVisualPreview && pdfFrame && pdfFrame.parentElement) {
+    pdfVisualPreview = document.createElement('div');
+    pdfVisualPreview.id = 'pdf-visual-preview';
+    pdfVisualPreview.className = 'pdf-visual-preview hidden';
+    pdfFrame.parentElement.appendChild(pdfVisualPreview);
+  }
+  const pdfFilenameLabel = document.getElementById('pdf-filename-label');
+  const generatePdfBtn = document.getElementById('generate-pdf-btn');
+  const pdfDownloadBtn = document.getElementById('pdf-download-btn');
+  const pdfBackEditBtn = document.getElementById('pdf-back-edit-btn');
+  const closePdfModalBtn = document.getElementById('close-pdf-modal');
+
+  let activeResumeId = null;
+  let isStartupChoice = false;
+  let lastGeneratedPdfBlobUrl = null;
+  let saveTimer = null;
+
+  function getAllResumesMap() {
+    return readJSON(KEYS.RESUMES, {});
+  }
+
+  function getUserResumes() {
+    const map = getAllResumesMap();
+    return map[currentUser.email] || [];
+  }
+
+  function renumberAndSaveUserResumes(list) {
+    const firstName = getFirstName(currentUser.fullName);
+    const updated = list.map((resume, idx) => {
+      const version = ((idx + 1) / 10).toFixed(1);
+      return {
+        ...resume,
+        version,
+        fileName: `${firstName}_curriculo_${version}`
+      };
+    });
+
+    const map = getAllResumesMap();
+    map[currentUser.email] = updated;
+    writeJSON(KEYS.RESUMES, map);
+    return updated;
+  }
+
+  function getActiveResume() {
+    return getUserResumes().find((r) => r.id === activeResumeId) || null;
+  }
+
+  function resolveContactEmail(savedEmail) {
+    const preferred = getDefaultDisplayEmail();
+    if (savedEmail === undefined) return preferred;
+    if (normalizeEmail(savedEmail) === normalizeEmail(preferred) && savedEmail !== preferred) {
+      return preferred;
+    }
+    return savedEmail;
+  }
+
+  function createNewResume() {
+    const list = getUserResumes();
+    const newResume = {
+      id: Date.now().toString() + Math.random().toString(16).slice(2, 6),
+      title: currentUser.fullName,
+      subtitle: '',
+      phone: '',
+      contactEmail: getDefaultDisplayEmail(),
+      balloons: [
+        {
+          id: 'b_' + Date.now(),
+          heading: '',
+          content: ''
+        }
+      ],
+      updatedAt: new Date().toISOString()
+    };
+    list.push(newResume);
+    const renumbered = renumberAndSaveUserResumes(list);
+    const created = renumbered[renumbered.length - 1];
+    isStartupChoice = false;
+    loadResumeIntoEditor(created.id);
+    return created;
+  }
+
+  function createVersionFromResume(sourceId) {
+    const list = getUserResumes();
+    const source = list.find((r) => r.id === sourceId);
+    if (!source) return null;
+
+    const cloned = {
+      id: Date.now().toString() + Math.random().toString(16).slice(2, 6),
+      title: source.title || currentUser.fullName,
+      subtitle: source.subtitle || '',
+      phone: source.phone || '',
+      contactEmail: resolveContactEmail(source.contactEmail),
+      balloons: (source.balloons || []).map((b, idx) => ({
+        id: 'b_' + Date.now() + '_' + idx + '_' + Math.random().toString(16).slice(2, 5),
+        heading: b.heading || '',
+        content: b.content || ''
+      })),
+      updatedAt: new Date().toISOString()
+    };
+
+    list.push(cloned);
+    const renumbered = renumberAndSaveUserResumes(list);
+    const created = renumbered[renumbered.length - 1];
+    isStartupChoice = false;
+    loadResumeIntoEditor(created.id);
+    return created;
+  }
+
+  function persistCurrentResume() {
+    const list = getUserResumes();
+    const idx = list.findIndex((r) => r.id === activeResumeId);
+    if (idx === -1) return;
+
+    const balloons = [];
+    balloonsContainer.querySelectorAll('.balloon-wrapper').forEach((wrapper) => {
+      balloons.push({
+        id: wrapper.dataset.balloonId,
+        heading: wrapper.querySelector('.balloon-title-input').value,
+        content: wrapper.querySelector('.balloon-textarea').value
+      });
+    });
+
+    list[idx].title = titleInput.value;
+    list[idx].subtitle = subtitleInput.value;
+    list[idx].phone = phoneInput.value;
+    list[idx].contactEmail = contactEmailInput.value;
+    list[idx].balloons = balloons;
+    list[idx].updatedAt = new Date().toISOString();
+
+    const updated = renumberAndSaveUserResumes(list);
+    const current = updated.find((r) => r.id === activeResumeId);
+    if (current) {
+      fileBadge.textContent = `${current.fileName}.pdf`;
+    }
+    saveStatus.textContent = t('savedStatus');
+  }
+
+  function scheduleSave() {
+    saveStatus.textContent = t('savingStatus');
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(persistCurrentResume, 300);
+  }
+
+  function toggleEditable(field, btn) {
+    const isLocked = field.hasAttribute('readonly');
+    if (isLocked) {
+      field.removeAttribute('readonly');
+      field.focus();
+      btn.classList.add('editing');
+      btn.textContent = '✔️';
+    } else {
+      field.setAttribute('readonly', true);
+      btn.classList.remove('editing');
+      btn.textContent = '✏️';
+      persistCurrentResume();
+    }
+  }
+
+  function setContactEditing(editing, focusField = null) {
+    if (editing) {
+      phoneInput.removeAttribute('readonly');
+      contactEmailInput.removeAttribute('readonly');
+      contactBox.classList.add('editing');
+      editContactBtn.classList.add('editing');
+      editContactBtn.textContent = '✔️';
+      (focusField || phoneInput).focus();
+    } else {
+      phoneInput.setAttribute('readonly', true);
+      contactEmailInput.setAttribute('readonly', true);
+      contactBox.classList.remove('editing');
+      editContactBtn.classList.remove('editing');
+      editContactBtn.textContent = '✏️';
+      persistCurrentResume();
+    }
+  }
+
+  editTitleBtn.addEventListener('click', () => toggleEditable(titleInput, editTitleBtn));
+  editSubtitleBtn.addEventListener('click', () => toggleEditable(subtitleInput, editSubtitleBtn));
+  editContactBtn.addEventListener('click', () => {
+    const isLocked = phoneInput.hasAttribute('readonly');
+    setContactEditing(isLocked);
+  });
+
+  titleInput.addEventListener('input', scheduleSave);
+  subtitleInput.addEventListener('input', () => {
+    autoResizeTextarea(subtitleInput);
+    scheduleSave();
+  });
+
+  phoneInput.addEventListener('input', () => {
+    phoneInput.value = formatPhoneByLang(phoneInput.value, getLang());
+    scheduleSave();
+  });
+
+  contactEmailInput.addEventListener('input', scheduleSave);
+
+  subtitleInput.addEventListener('click', () => {
+    if (subtitleInput.hasAttribute('readonly') && !subtitleInput.value.trim()) {
+      toggleEditable(subtitleInput, editSubtitleBtn);
+    }
+  });
+  phoneInput.addEventListener('click', () => {
+    if (phoneInput.hasAttribute('readonly') && !phoneInput.value.trim()) {
+      setContactEditing(true, phoneInput);
+    }
+  });
+  contactEmailInput.addEventListener('click', () => {
+    if (contactEmailInput.hasAttribute('readonly') && !contactEmailInput.value.trim()) {
+      setContactEditing(true, contactEmailInput);
+    }
+  });
+
+  function formatMonthYear(value) {
+    if (!value) return '';
+    const [year, month] = value.split('-');
+    return `${month}/${year}`;
+  }
+
+  function insertTextAtCursor(textarea, text) {
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const before = textarea.value.substring(0, start);
+    const after = textarea.value.substring(end);
+    textarea.value = before + text + after;
+    const newPos = start + text.length;
+    textarea.selectionStart = newPos;
+    textarea.selectionEnd = newPos;
+    textarea.focus();
+    autoResizeTextarea(textarea);
+    scheduleSave();
+  }
+
+  function createBalloonElement(balloonData) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'balloon-wrapper';
+    wrapper.dataset.balloonId = balloonData.id;
+
+    wrapper.innerHTML = `
+      <div class="balloon-title-bar">
+        <input
+          type="text"
+          class="balloon-title-input"
+          aria-label="Section Title"
+          data-i18n-placeholder="sectionTitlePlaceholder"
+          placeholder="${escapeHtml(t('sectionTitlePlaceholder'))}"
+        />
+        <button type="button" class="balloon-delete-btn" title="Delete" aria-label="Delete section">🗑️</button>
+      </div>
+
+      <div class="balloon-body">
+        <div class="balloon-toolbar">
+          <button type="button" class="tool-btn btn-bullet">
+            <span aria-hidden="true">•</span> <span data-i18n="bulletListBtn">${escapeHtml(t('bulletListBtn'))}</span>
+          </button>
+          <button type="button" class="tool-btn btn-date-toggle">
+            <span aria-hidden="true">📅</span> <span data-i18n="insertDateBtn">${escapeHtml(t('insertDateBtn'))}</span>
+          </button>
+        </div>
+
+        <div class="date-popover hidden">
+          <label class="date-field">
+            <span data-i18n="dateStartLabel">${escapeHtml(t('dateStartLabel'))}</span>
+            <input type="month" class="date-start-input" />
+          </label>
+          <label class="date-field">
+            <span data-i18n="dateEndLabel">${escapeHtml(t('dateEndLabel'))}</span>
+            <input type="month" class="date-end-input" />
+          </label>
+          <label class="date-present-label">
+            <input type="checkbox" class="date-present-checkbox" />
+            <span data-i18n="datePresentLabel">${escapeHtml(t('datePresentLabel'))}</span>
+          </label>
+          <button type="button" class="btn-primary btn-apply-date" data-i18n="dateApplyBtn">
+            ${escapeHtml(t('dateApplyBtn'))}
+          </button>
+        </div>
+
+        <textarea
+          class="balloon-textarea"
+          aria-label="Section Content"
+          data-i18n-placeholder="sectionBodyPlaceholder"
+          placeholder="${escapeHtml(t('sectionBodyPlaceholder'))}"
+        ></textarea>
+      </div>
+    `;
+
+    const headingInput = wrapper.querySelector('.balloon-title-input');
+    const textarea = wrapper.querySelector('.balloon-textarea');
+    const deleteBtn = wrapper.querySelector('.balloon-delete-btn');
+    const bulletBtn = wrapper.querySelector('.btn-bullet');
+    const dateToggleBtn = wrapper.querySelector('.btn-date-toggle');
+    const datePopover = wrapper.querySelector('.date-popover');
+    const dateStart = wrapper.querySelector('.date-start-input');
+    const dateEnd = wrapper.querySelector('.date-end-input');
+    const datePresent = wrapper.querySelector('.date-present-checkbox');
+    const applyDateBtn = wrapper.querySelector('.btn-apply-date');
+
+    headingInput.value = balloonData.heading || '';
+    textarea.value = balloonData.content || '';
+    setTimeout(() => autoResizeTextarea(textarea), 0);
+
+    headingInput.addEventListener('input', scheduleSave);
+    textarea.addEventListener('input', () => {
+      autoResizeTextarea(textarea);
+      scheduleSave();
+    });
+
+    textarea.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const pos = textarea.selectionStart;
+        const lineStart = textarea.value.lastIndexOf('\n', pos - 1) + 1;
+        const currentLine = textarea.value.slice(lineStart, pos);
+
+        if (currentLine.startsWith('• ')) {
+          e.preventDefault();
+          if (currentLine.trim() === '•') {
+            textarea.value = textarea.value.slice(0, lineStart) + textarea.value.slice(pos);
+            textarea.selectionStart = textarea.selectionEnd = lineStart;
+          } else {
+            insertTextAtCursor(textarea, '\n• ');
+          }
+          autoResizeTextarea(textarea);
+          scheduleSave();
+        }
+      }
+    });
+
+    bulletBtn.addEventListener('click', () => {
+      const pos = textarea.selectionStart;
+      const before = textarea.value.slice(0, pos);
+      const needsNewline = before.length > 0 && !before.endsWith('\n');
+      insertTextAtCursor(textarea, (needsNewline ? '\n' : '') + '• ');
+    });
+
+    dateToggleBtn.addEventListener('click', () => {
+      datePopover.classList.toggle('hidden');
+    });
+
+    datePresent.addEventListener('change', () => {
+      dateEnd.disabled = datePresent.checked;
+      if (datePresent.checked) dateEnd.value = '';
+    });
+
+    applyDateBtn.addEventListener('click', () => {
+      const startFmt = formatMonthYear(dateStart.value);
+      const endFmt = datePresent.checked ? t('presentWord') : formatMonthYear(dateEnd.value);
+
+      if (!startFmt && !endFmt) return;
+
+      let formatted = '';
+      if (startFmt && endFmt) {
+        formatted = ` (${startFmt} – ${endFmt})`;
+      } else {
+        formatted = ` (${startFmt || endFmt})`;
+      }
+
+      insertTextAtCursor(textarea, formatted);
+      datePopover.classList.add('hidden');
+    });
+
+    deleteBtn.addEventListener('click', () => {
+      wrapper.remove();
+      persistCurrentResume();
+    });
+
+    return wrapper;
+  }
+
+  function loadResumeIntoEditor(resumeId, keepModalOpen = false) {
+    const resume = getUserResumes().find((r) => r.id === resumeId);
+    if (!resume) return;
+
+    activeResumeId = resume.id;
+    titleInput.value = resume.title || currentUser.fullName;
+    subtitleInput.value = resume.subtitle || '';
+    phoneInput.value = resume.phone || '';
+    contactEmailInput.value = resolveContactEmail(resume.contactEmail);
+
+    titleInput.setAttribute('readonly', true);
+    subtitleInput.setAttribute('readonly', true);
+    phoneInput.setAttribute('readonly', true);
+    contactEmailInput.setAttribute('readonly', true);
+
+    contactBox.classList.remove('editing');
+    editTitleBtn.classList.remove('editing');
+    editTitleBtn.textContent = '✏️';
+    editSubtitleBtn.classList.remove('editing');
+    editSubtitleBtn.textContent = '✏️';
+    editContactBtn.classList.remove('editing');
+    editContactBtn.textContent = '✏️';
+    autoResizeTextarea(subtitleInput);
+
+    fileBadge.textContent = `${resume.fileName}.pdf`;
+
+    balloonsContainer.innerHTML = '';
+    const balloons = resume.balloons && resume.balloons.length > 0
+      ? resume.balloons
+      : [{ id: 'b_' + Date.now(), heading: '', content: '' }];
+
+    balloons.forEach((b) => {
+      balloonsContainer.appendChild(createBalloonElement(b));
+    });
+
+    if (!keepModalOpen) {
+      choiceModal.classList.add('hidden');
+    }
+  }
+
+  addBalloonBtn.addEventListener('click', () => {
+    const newBalloon = {
+      id: 'b_' + Date.now() + Math.random().toString(16).slice(2, 5),
+      heading: '',
+      content: ''
+    };
+    const el = createBalloonElement(newBalloon);
+    balloonsContainer.appendChild(el);
+    el.querySelector('.balloon-title-input').focus();
+    persistCurrentResume();
+  });
+
+  function openChoiceModal(showListDirectly = false) {
+    choiceModal.classList.remove('hidden');
+    closeChoiceBtn.classList.remove('hidden');
+
+    if (showListDirectly) {
+      choiceStepMain.classList.add('hidden');
+      choiceStepList.classList.remove('hidden');
+      renderSavedResumesList();
+    } else {
+      choiceStepMain.classList.remove('hidden');
+      choiceStepList.classList.add('hidden');
+    }
+  }
+
+  function closeChoiceModal() {
+    isStartupChoice = false;
+    choiceModal.classList.add('hidden');
+  }
+
+  function renderSavedResumesList() {
+    const list = getUserResumes();
+    savedListEl.innerHTML = '';
+
+    list.forEach((resume) => {
+      const isCurrentActive = !isStartupChoice && resume.id === activeResumeId;
+      const item = document.createElement('div');
+      item.className = `saved-resume-item ${isCurrentActive ? 'current' : ''}`;
+      item.innerHTML = `
+        <div class="saved-resume-meta">
+          <strong>${escapeHtml(resume.fileName)}.pdf</strong>
+          <span>${escapeHtml(t('versionLabel'))} ${escapeHtml(resume.version)} • ${escapeHtml(resume.title || currentUser.fullName)}</span>
+        </div>
+        <div class="saved-resume-btns">
+          <button type="button" class="${isCurrentActive ? 'btn-secondary' : 'btn-primary'} btn-open-item">
+            ${escapeHtml(isCurrentActive ? t('currentOpenBtn') : t('openBtn'))}
+          </button>
+          <button type="button" class="btn-reject btn-delete-item">${escapeHtml(t('deleteBtn'))}</button>
+        </div>
+      `;
+
+      item.querySelector('.btn-open-item').addEventListener('click', () => {
+        if (isCurrentActive) {
+          closeChoiceModal();
+          return;
+        }
+        createVersionFromResume(resume.id);
+      });
+
+      item.querySelector('.btn-delete-item').addEventListener('click', () => {
+        if (!confirm(t('confirmDeleteResume'))) return;
+
+        const filtered = getUserResumes().filter((r) => r.id !== resume.id);
+        const renumbered = renumberAndSaveUserResumes(filtered);
+
+        if (renumbered.length === 0) {
+          createNewResume();
+          return;
+        }
+
+        if (activeResumeId === resume.id) {
+          loadResumeIntoEditor(renumbered[renumbered.length - 1].id, true);
+        } else {
+          const active = renumbered.find((r) => r.id === activeResumeId);
+          if (active) fileBadge.textContent = `${active.fileName}.pdf`;
+        }
+
+        renderSavedResumesList();
+      });
+
+      savedListEl.appendChild(item);
+    });
+  }
+
+  document.getElementById('btn-create-new-resume').addEventListener('click', createNewResume);
+  document.getElementById('btn-new-from-list').addEventListener('click', createNewResume);
+  document.getElementById('btn-continue-old-resume').addEventListener('click', () => {
+    choiceStepMain.classList.add('hidden');
+    choiceStepList.classList.remove('hidden');
+    renderSavedResumesList();
+  });
+  document.getElementById('btn-back-to-choice').addEventListener('click', () => {
+    choiceStepList.classList.add('hidden');
+    choiceStepMain.classList.remove('hidden');
+  });
+  closeChoiceBtn.addEventListener('click', closeChoiceModal);
+  openResumesBtn.addEventListener('click', () => {
+    persistCurrentResume();
+    openChoiceModal(true);
+  });
+
+  logoutBtn.addEventListener('click', () => {
+    persistCurrentResume();
+    localStorage.removeItem(KEYS.CURRENT_USER);
+    window.location.href = 'login.html';
+  });
+
+  /* ---------- Gerar PDF e Exibir Pré-visualização (Desktop, Tablet e Celular) ---------- */
+  function buildPrintableResumeElement(resume, responsive = false) {
+    const container = document.createElement('div');
+    container.style.width = responsive ? '100%' : '760px';
+    container.style.padding = responsive ? 'clamp(20px, 4vw, 38px)' : '36px 42px';
+    container.style.background = '#ffffff';
+    container.style.color = '#1a1a1a';
+    container.style.fontFamily = 'Inter, Arial, sans-serif';
+    container.style.lineHeight = '1.55';
+    container.style.boxSizing = 'border-box';
+
+    const contactParts = [
+      String(resume.phone || '').trim(),
+      String(resume.contactEmail || '').trim()
+    ].filter(Boolean);
+
+    const contactHtml = contactParts.length > 0
+      ? `<div style="font-size:12.5px; color:#5c5449; margin-top:6px; word-break:break-word;">${contactParts.map(escapeHtml).join('  •  ')}</div>`
+      : '';
+
+    const sectionsHtml = (resume.balloons || [])
+      .filter((b) => String(b.heading || '').trim() || String(b.content || '').trim())
+      .map((b) => {
+        const headingText = String(b.heading || '').trim();
+        const lines = String(b.content || '')
+          .split('\n')
+          .map((line) => {
+            const trimmed = line.trim();
+            if (!trimmed) return '<div style="height:6px;"></div>';
+            if (trimmed.startsWith('•')) {
+              return `<div style="padding-left:14px; text-indent:-10px; margin-bottom:4px; word-break:break-word;">${escapeHtml(trimmed)}</div>`;
+            }
+            return `<div style="margin-bottom:4px; word-break:break-word;">${escapeHtml(line)}</div>`;
+          })
+          .join('');
+
+        return `
+          <div style="margin-bottom:20px; page-break-inside:avoid;">
+            ${headingText
+              ? `<h3 style="font-size:14px; text-transform:uppercase; letter-spacing:0.6px; color:#1f1b16; border-bottom:2px solid #facc15; padding-bottom:4px; margin-bottom:8px;">${escapeHtml(headingText)}</h3>`
+              : ''}
+            <div style="font-size:13px; color:#2b2b2b;">${lines}</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const subtitleText = String(resume.subtitle || '').trim();
+
+    container.innerHTML = `
+      <div style="border-bottom:3px solid #ca8a04; padding-bottom:14px; margin-bottom:22px;">
+        <h1 style="font-size:26px; font-weight:800; color:#111; margin:0 0 6px 0; word-break:break-word;">
+          ${escapeHtml(resume.title || currentUser.fullName)}
+        </h1>
+        ${subtitleText
+          ? `<div style="font-size:13.5px; color:#4b453d; white-space:pre-line; word-break:break-word;">${escapeHtml(subtitleText)}</div>`
+          : ''}
+        ${contactHtml}
+      </div>
+      ${sectionsHtml}
+    `;
+
+    return container;
+  }
+
+  function getPdfOptions(fileName) {
+    return {
+      margin: 10,
+      filename: `${fileName}.pdf`,
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: {
+        scale: 2,
+        useCORS: true,
+        scrollX: 0,
+        scrollY: 0,
+        backgroundColor: '#ffffff'
+      },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    };
+  }
+
+  generatePdfBtn.addEventListener('click', async () => {
+    persistCurrentResume();
+    const resume = getActiveResume();
+    if (!resume) return;
+
+    if (typeof html2pdf !== 'function') {
+      alert('A biblioteca de PDF não carregou. Verifique sua conexão com a internet e recarregue a página (F5).');
+      return;
+    }
+
+    const originalText = generatePdfBtn.textContent;
+    generatePdfBtn.textContent = t('generatingPdfText');
+    generatePdfBtn.disabled = true;
+
+    const printEl = buildPrintableResumeElement(resume, false);
+
+    try {
+      const pdfBlob = await html2pdf()
+        .set(getPdfOptions(resume.fileName))
+        .from(printEl)
+        .outputPdf('blob');
+
+      if (lastGeneratedPdfBlobUrl) {
+        URL.revokeObjectURL(lastGeneratedPdfBlobUrl);
+      }
+      const blobUrl = URL.createObjectURL(pdfBlob);
+      lastGeneratedPdfBlobUrl = blobUrl;
+
+      pdfFilenameLabel.textContent = `${resume.fileName}.pdf`;
+
+      if (isTouchOrTabletDevice() && pdfVisualPreview) {
+        pdfFrame.classList.add('hidden');
+        pdfVisualPreview.classList.remove('hidden');
+        pdfVisualPreview.innerHTML = '';
+        const paper = document.createElement('div');
+        paper.className = 'pdf-visual-paper';
+        paper.appendChild(buildPrintableResumeElement(resume, true));
+        pdfVisualPreview.appendChild(paper);
+      } else {
+        if (pdfVisualPreview) pdfVisualPreview.classList.add('hidden');
+        pdfFrame.classList.remove('hidden');
+        pdfFrame.src = blobUrl;
+      }
+
+      pdfModal.classList.remove('hidden');
+
+      pdfDownloadBtn.onclick = () => {
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = `${resume.fileName}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      };
+    } catch (err) {
+      console.error('Erro detalhado ao gerar PDF:', err);
+      alert('Não foi possível gerar o PDF: ' + (err && err.message ? err.message : 'erro inesperado'));
+    } finally {
+      generatePdfBtn.textContent = originalText;
+      generatePdfBtn.disabled = false;
+    }
+  });
+
+  function closePdfModal() {
+    pdfModal.classList.add('hidden');
+  }
+  pdfBackEditBtn.addEventListener('click', closePdfModal);
+  closePdfModalBtn.addEventListener('click', closePdfModal);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (!pdfModal.classList.contains('hidden')) closePdfModal();
+      else if (!choiceModal.classList.contains('hidden')) closeChoiceModal();
+    }
+  });
+
+  const existing = getUserResumes();
+  if (existing.length === 0) {
+    createNewResume();
+  } else {
+    isStartupChoice = true;
+    loadResumeIntoEditor(existing[existing.length - 1].id, true);
+    openChoiceModal(false);
+  }
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/* =========================================================
+   BOOT DO APLICATIVO
+   ========================================================= */
+document.addEventListener('DOMContentLoaded', () => {
+  localStorage.removeItem(KEYS.LANG);
+
+  document.querySelectorAll('.lang-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setLang(btn.dataset.lang));
+  });
+
+  applyTranslations();
+  initCreatorModal();
+
+  const page = document.body.dataset.page;
+  if (page === 'login') initLoginPage();
+  if (page === 'builder') initBuilderPage();
+  if (page === 'admin') initAdminPage();
+});
