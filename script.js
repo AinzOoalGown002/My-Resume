@@ -3,7 +3,7 @@
    ========================================================= */
 const CONFIG = {
   // E-mail exibido na mensagem de recurso quando alguém é recusado
-  ADMIN_EMAIL: 'bruno.nakano.002@gmail.com',
+  ADMIN_EMAIL: 'bruno.rodrigues.00216@gmail.com',
 
   // Senha para abrir a página permissoes.html
   ADMIN_PASSWORD: 'Tohru_002*',
