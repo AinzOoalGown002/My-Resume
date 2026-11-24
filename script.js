@@ -68,6 +68,85 @@ const COLLECTIONS = {
 };
 
 /* =========================================================
+   ESTILOS INJETADOS PARA O EDITOR RICO E AVISO DE DATA
+   ========================================================= */
+function injectRichEditorStyles() {
+  if (document.getElementById('b64-rich-editor-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'b64-rich-editor-styles';
+  style.textContent = `
+    .balloon-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .toolbar-divider {
+      width: 1px;
+      height: 22px;
+      background: rgba(202, 138, 4, 0.35);
+      margin: 0 2px;
+      flex-shrink: 0;
+    }
+
+    .tool-btn.format-btn {
+      min-width: 36px;
+      padding: 6px 10px;
+      justify-content: center;
+      font-size: 14px;
+      line-height: 1.1;
+    }
+
+    .tool-btn.format-btn.active {
+      background: #facc15;
+      border-color: #ca8a04;
+      color: #1f1b16;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+    }
+
+    .balloon-rich-editor {
+      width: 100%;
+      min-height: 110px;
+      padding: 10px 4px;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: #1f1b16;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+      box-sizing: border-box;
+    }
+
+    .balloon-rich-editor.is-empty::before {
+      content: attr(data-placeholder);
+      color: #9a9183;
+      pointer-events: none;
+      display: block;
+    }
+
+    .balloon-rich-editor b,
+    .balloon-rich-editor strong {
+      font-weight: 700;
+    }
+
+    .date-cursor-hint {
+      flex-basis: 100%;
+      width: 100%;
+      margin: 2px 0 0 0;
+      font-size: 12px;
+      font-style: italic;
+      color: #6b5f49;
+      line-height: 1.4;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+/* =========================================================
    CAMADA DE BANCO DE DADOS NA NUVEM (FIREBASE FIRESTORE)
    ========================================================= */
 const CLOUD = {
@@ -377,12 +456,18 @@ const TRANSLATIONS = {
     contactEmailPlaceholder: 'Email (e.g., you@example.com)',
     sectionTitlePlaceholder: 'Section title (e.g., Professional Objective:)',
     sectionBodyPlaceholder: 'Write anything you want here...',
+    boldTooltip: 'Bold (Ctrl+B)',
+    italicTooltip: 'Italic (Ctrl+I)',
+    underlineTooltip: 'Underline (Ctrl+U)',
+    fontDecreaseTooltip: 'Decrease font size',
+    fontIncreaseTooltip: 'Increase font size',
     bulletListBtn: 'Bullet List',
     insertDateBtn: 'Insert Date',
     dateStartLabel: 'Start',
     dateEndLabel: 'End',
     datePresentLabel: 'Until present',
     dateApplyBtn: 'Insert',
+    dateCursorHint: '(The date will be inserted where the cursor was last placed)',
     presentWord: 'Present',
     addBalloonTooltip: 'Add new section',
     generatePdfBtn: 'Generate PDF',
@@ -437,12 +522,18 @@ const TRANSLATIONS = {
     contactEmailPlaceholder: 'E-mail (Ex: voce@exemplo.com)',
     sectionTitlePlaceholder: 'Título da seção (Ex: Objetivo Profissional:)',
     sectionBodyPlaceholder: 'Preencha aqui o que quiser...',
+    boldTooltip: 'Negrito (Ctrl+B)',
+    italicTooltip: 'Itálico (Ctrl+I)',
+    underlineTooltip: 'Sublinhado (Ctrl+U)',
+    fontDecreaseTooltip: 'Diminuir fonte',
+    fontIncreaseTooltip: 'Aumentar fonte',
     bulletListBtn: 'Lista com pontos',
     insertDateBtn: 'Inserir Data',
     dateStartLabel: 'Início',
     dateEndLabel: 'Conclusão',
     datePresentLabel: 'Até o presente momento',
     dateApplyBtn: 'Inserir',
+    dateCursorHint: '(A data será inserida onde o cursor estava pela última vez)',
     presentWord: 'Presente',
     addBalloonTooltip: 'Adicionar novo balão',
     generatePdfBtn: 'Gerar PDF',
@@ -497,12 +588,18 @@ const TRANSLATIONS = {
     contactEmailPlaceholder: 'Email (Es: tu@esempio.com)',
     sectionTitlePlaceholder: 'Titolo della sezione (Es: Obiettivo Professionale:)',
     sectionBodyPlaceholder: 'Scrivi qui tutto ciò che desideri...',
+    boldTooltip: 'Grassetto (Ctrl+B)',
+    italicTooltip: 'Corsivo (Ctrl+I)',
+    underlineTooltip: 'Sottolineato (Ctrl+U)',
+    fontDecreaseTooltip: 'Riduci carattere',
+    fontIncreaseTooltip: 'Aumenta carattere',
     bulletListBtn: 'Elenco puntato',
     insertDateBtn: 'Inserisci Data',
     dateStartLabel: 'Inizio',
     dateEndLabel: 'Fine',
     datePresentLabel: 'Fino ad oggi',
     dateApplyBtn: 'Inserisci',
+    dateCursorHint: '(La data verrà inserita dove si trovava l’ultima posizione del cursore)',
     presentWord: 'Presente',
     addBalloonTooltip: 'Aggiungi nuova sezione',
     generatePdfBtn: 'Genera PDF',
@@ -654,6 +751,81 @@ function formatPhoneByLang(rawValue, lang) {
 }
 
 /* =========================================================
+   UTILITÁRIOS DE FORMATAÇÃO RICA (SANITIZAÇÃO E CONVERSÃO)
+   ========================================================= */
+function plainTextToRichHtml(text) {
+  return escapeHtml(text || '').replace(/\r?\n/g, '<br>');
+}
+
+function sanitizeRichHtml(rawHtml) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = String(rawHtml || '');
+
+  const allowedTags = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'BR', 'DIV', 'P', 'SPAN']);
+
+  function cleanNode(node) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      return document.createTextNode(node.nodeValue || '');
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+      return document.createDocumentFragment();
+    }
+
+    const tag = node.tagName.toUpperCase();
+    let targetEl = null;
+
+    if (allowedTags.has(tag)) {
+      targetEl = document.createElement(tag.toLowerCase());
+      if (tag === 'SPAN') {
+        const fs = node.style && node.style.fontSize ? node.style.fontSize.trim() : '';
+        const match = fs.match(/^(\d+(?:\.\d+)?)px$/);
+        if (match) {
+          const px = Math.min(26, Math.max(10, parseFloat(match[1])));
+          targetEl.style.fontSize = `${px}px`;
+        }
+        const fw = node.style && node.style.fontWeight ? String(node.style.fontWeight) : '';
+        if (fw === 'bold' || Number(fw) >= 600) {
+          targetEl.style.fontWeight = '700';
+        }
+        if (node.style && node.style.fontStyle === 'italic') {
+          targetEl.style.fontStyle = 'italic';
+        }
+        if (node.style && String(node.style.textDecoration || '').includes('underline')) {
+          targetEl.style.textDecoration = 'underline';
+        }
+      }
+    } else {
+      targetEl = document.createDocumentFragment();
+    }
+
+    Array.from(node.childNodes).forEach((child) => {
+      targetEl.appendChild(cleanNode(child));
+    });
+
+    return targetEl;
+  }
+
+  const out = document.createElement('div');
+  Array.from(tpl.content.childNodes).forEach((child) => {
+    out.appendChild(cleanNode(child));
+  });
+  return out.innerHTML;
+}
+
+function isRichHtmlEmpty(html) {
+  const div = document.createElement('div');
+  div.innerHTML = String(html || '');
+  return (div.textContent || '').replace(/\u200B/g, '').trim() === '';
+}
+
+function getBalloonDisplayHtml(balloon) {
+  if (balloon && typeof balloon.contentHtml === 'string' && balloon.contentHtml.trim() !== '') {
+    return sanitizeRichHtml(balloon.contentHtml);
+  }
+  return plainTextToRichHtml(balloon ? balloon.content : '');
+}
+
+/* =========================================================
    UTILITÁRIOS GERAIS, ADMINS PRÉ-CADASTRADOS E IDIOMA
    ========================================================= */
 function normalizeEmail(email) {
@@ -706,7 +878,12 @@ function applyTranslations() {
   });
 
   document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
-    el.placeholder = t(el.dataset.i18nPlaceholder);
+    const translated = t(el.dataset.i18nPlaceholder);
+    if ('placeholder' in el) {
+      el.placeholder = translated;
+    } else {
+      el.dataset.placeholder = translated;
+    }
   });
 
   document.querySelectorAll('[data-i18n-title]').forEach((el) => {
@@ -1241,6 +1418,8 @@ function initAdminPage() {
    PÁGINA 2: CRIADOR E EDITOR DE CURRÍCULOS (index.html)
    ========================================================= */
 async function initBuilderPage() {
+  injectRichEditorStyles();
+
   const currentUser = readJSON(KEYS.CURRENT_USER, null);
   if (!currentUser || !currentUser.email) {
     window.location.href = 'login.html';
@@ -1356,7 +1535,9 @@ async function initBuilderPage() {
         {
           id: 'b_' + Date.now(),
           heading: '',
-          content: ''
+          content: '',
+          contentHtml: '',
+          fontSize: 14
         }
       ],
       updatedAt: new Date().toISOString()
@@ -1384,7 +1565,9 @@ async function initBuilderPage() {
       balloons: (source.balloons || []).map((b, idx) => ({
         id: 'b_' + Date.now() + '_' + idx + '_' + Math.random().toString(16).slice(2, 5),
         heading: b.heading || '',
-        content: b.content || ''
+        content: b.content || '',
+        contentHtml: b.contentHtml || '',
+        fontSize: b.fontSize || 14
       })),
       updatedAt: new Date().toISOString()
     };
@@ -1407,10 +1590,17 @@ async function initBuilderPage() {
 
     const balloons = [];
     balloonsContainer.querySelectorAll('.balloon-wrapper').forEach((wrapper) => {
+      const editor = wrapper.querySelector('.balloon-rich-editor');
+      const safeHtml = editor ? sanitizeRichHtml(editor.innerHTML) : '';
+      const plainText = editor ? (editor.innerText || '').replace(/\r\n/g, '\n') : '';
+      const fontSize = editor ? (Number(editor.dataset.fontSize) || 14) : 14;
+
       balloons.push({
         id: wrapper.dataset.balloonId,
         heading: wrapper.querySelector('.balloon-title-input').value,
-        content: wrapper.querySelector('.balloon-textarea').value
+        content: plainText,
+        contentHtml: isRichHtmlEmpty(safeHtml) ? '' : safeHtml,
+        fontSize
       });
     });
 
@@ -1514,20 +1704,6 @@ async function initBuilderPage() {
     return `${month}/${year}`;
   }
 
-  function insertTextAtCursor(textarea, text) {
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const before = textarea.value.substring(0, start);
-    const after = textarea.value.substring(end);
-    textarea.value = before + text + after;
-    const newPos = start + text.length;
-    textarea.selectionStart = newPos;
-    textarea.selectionEnd = newPos;
-    textarea.focus();
-    autoResizeTextarea(textarea);
-    scheduleSave();
-  }
-
   function createBalloonElement(balloonData) {
     const wrapper = document.createElement('div');
     wrapper.className = 'balloon-wrapper';
@@ -1547,6 +1723,24 @@ async function initBuilderPage() {
 
       <div class="balloon-body">
         <div class="balloon-toolbar">
+          <button type="button" class="tool-btn format-btn btn-bold" data-i18n-title="boldTooltip" title="${escapeHtml(t('boldTooltip'))}" aria-label="Bold">
+            <strong>B</strong>
+          </button>
+          <button type="button" class="tool-btn format-btn btn-italic" data-i18n-title="italicTooltip" title="${escapeHtml(t('italicTooltip'))}" aria-label="Italic">
+            <em>I</em>
+          </button>
+          <button type="button" class="tool-btn format-btn btn-underline" data-i18n-title="underlineTooltip" title="${escapeHtml(t('underlineTooltip'))}" aria-label="Underline">
+            <u>U</u>
+          </button>
+          <button type="button" class="tool-btn format-btn btn-font-dec" data-i18n-title="fontDecreaseTooltip" title="${escapeHtml(t('fontDecreaseTooltip'))}" aria-label="Decrease font size">
+            A-
+          </button>
+          <button type="button" class="tool-btn format-btn btn-font-inc" data-i18n-title="fontIncreaseTooltip" title="${escapeHtml(t('fontIncreaseTooltip'))}" aria-label="Increase font size">
+            A+
+          </button>
+
+          <span class="toolbar-divider" aria-hidden="true"></span>
+
           <button type="button" class="tool-btn btn-bullet">
             <span aria-hidden="true">•</span> <span data-i18n="bulletListBtn">${escapeHtml(t('bulletListBtn'))}</span>
           </button>
@@ -1571,20 +1765,31 @@ async function initBuilderPage() {
           <button type="button" class="btn-primary btn-apply-date" data-i18n="dateApplyBtn">
             ${escapeHtml(t('dateApplyBtn'))}
           </button>
+          <p class="date-cursor-hint" data-i18n="dateCursorHint">
+            ${escapeHtml(t('dateCursorHint'))}
+          </p>
         </div>
 
-        <textarea
-          class="balloon-textarea"
+        <div
+          class="balloon-textarea balloon-rich-editor"
+          contenteditable="true"
+          role="textbox"
+          aria-multiline="true"
           aria-label="Section Content"
           data-i18n-placeholder="sectionBodyPlaceholder"
-          placeholder="${escapeHtml(t('sectionBodyPlaceholder'))}"
-        ></textarea>
+          data-placeholder="${escapeHtml(t('sectionBodyPlaceholder'))}"
+        ></div>
       </div>
     `;
 
     const headingInput = wrapper.querySelector('.balloon-title-input');
-    const textarea = wrapper.querySelector('.balloon-textarea');
+    const editor = wrapper.querySelector('.balloon-rich-editor');
     const deleteBtn = wrapper.querySelector('.balloon-delete-btn');
+    const boldBtn = wrapper.querySelector('.btn-bold');
+    const italicBtn = wrapper.querySelector('.btn-italic');
+    const underlineBtn = wrapper.querySelector('.btn-underline');
+    const fontDecBtn = wrapper.querySelector('.btn-font-dec');
+    const fontIncBtn = wrapper.querySelector('.btn-font-inc');
     const bulletBtn = wrapper.querySelector('.btn-bullet');
     const dateToggleBtn = wrapper.querySelector('.btn-date-toggle');
     const datePopover = wrapper.querySelector('.date-popover');
@@ -1593,41 +1798,310 @@ async function initBuilderPage() {
     const datePresent = wrapper.querySelector('.date-present-checkbox');
     const applyDateBtn = wrapper.querySelector('.btn-apply-date');
 
+    let savedRange = null;
+
+    const initialFontSize = Number(balloonData.fontSize) || 14;
+    editor.dataset.fontSize = String(initialFontSize);
+    editor.style.fontSize = `${initialFontSize}px`;
+
     headingInput.value = balloonData.heading || '';
-    textarea.value = balloonData.content || '';
-    setTimeout(() => autoResizeTextarea(textarea), 0);
+    editor.innerHTML = getBalloonDisplayHtml(balloonData);
+
+    function syncEmptyState() {
+      const empty = isRichHtmlEmpty(editor.innerHTML);
+      editor.classList.toggle('is-empty', empty);
+      if (empty && editor.innerHTML !== '') {
+        editor.innerHTML = '';
+      }
+    }
+
+    function saveSelectionIfInside() {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0) return;
+      const range = sel.getRangeAt(0);
+      if (editor.contains(range.commonAncestorContainer)) {
+        savedRange = range.cloneRange();
+      }
+    }
+
+    function placeCaretAtEnd() {
+      editor.focus();
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      savedRange = range.cloneRange();
+      return range;
+    }
+
+    function restoreSavedRangeOrEnd() {
+      editor.focus();
+      if (savedRange && editor.contains(savedRange.commonAncestorContainer)) {
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(savedRange);
+        return sel.getRangeAt(0);
+      }
+      return placeCaretAtEnd();
+    }
+
+    function updateToolbarActiveStates() {
+      const sel = window.getSelection();
+      const inside = sel && sel.rangeCount > 0 && editor.contains(sel.getRangeAt(0).commonAncestorContainer);
+      if (!inside) {
+        boldBtn.classList.remove('active');
+        italicBtn.classList.remove('active');
+        underlineBtn.classList.remove('active');
+        return;
+      }
+      try {
+        boldBtn.classList.toggle('active', document.queryCommandState('bold'));
+        italicBtn.classList.toggle('active', document.queryCommandState('italic'));
+        underlineBtn.classList.toggle('active', document.queryCommandState('underline'));
+      } catch {
+        // Ignora caso o navegador não suporte queryCommandState no momento
+      }
+    }
+
+    function getCurrentLineTextBeforeCaret(range) {
+      let block = range.startContainer;
+      if (block.nodeType === Node.TEXT_NODE) block = block.parentElement;
+      while (block && block !== editor && !['DIV', 'P', 'LI'].includes(block.tagName)) {
+        block = block.parentElement;
+      }
+      if (!block || !editor.contains(block)) block = editor;
+
+      const temp = document.createRange();
+      temp.setStart(block, 0);
+      temp.setEnd(range.startContainer, range.startOffset);
+      const frag = temp.cloneContents();
+      const holder = document.createElement('div');
+      holder.appendChild(frag);
+      holder.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+      const lines = (holder.textContent || '').split('\n');
+      return lines[lines.length - 1] || '';
+    }
+
+    function insertPlainTextAtSelection(text) {
+      const range = restoreSavedRangeOrEnd();
+      range.deleteContents();
+
+      const parts = String(text || '').split('\n');
+      const frag = document.createDocumentFragment();
+      let lastNode = null;
+
+      parts.forEach((part, index) => {
+        if (index > 0) {
+          lastNode = document.createElement('br');
+          frag.appendChild(lastNode);
+        }
+        if (part.length > 0) {
+          lastNode = document.createTextNode(part);
+          frag.appendChild(lastNode);
+        }
+      });
+
+      range.insertNode(frag);
+
+      if (lastNode) {
+        const afterRange = document.createRange();
+        if (lastNode.nodeType === Node.TEXT_NODE) {
+          afterRange.setStart(lastNode, lastNode.nodeValue.length);
+        } else {
+          afterRange.setStartAfter(lastNode);
+        }
+        afterRange.collapse(true);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(afterRange);
+        savedRange = afterRange.cloneRange();
+      }
+
+      syncEmptyState();
+      updateToolbarActiveStates();
+      scheduleSave();
+    }
+
+    function applyFormatCommand(command) {
+      restoreSavedRangeOrEnd();
+      try {
+        document.execCommand('styleWithCSS', false, false);
+        document.execCommand(command, false, null);
+      } catch (err) {
+        console.warn('Comando de formatação falhou:', command, err);
+      }
+      saveSelectionIfInside();
+      syncEmptyState();
+      updateToolbarActiveStates();
+      scheduleSave();
+    }
+
+    function getRangeFontSize(range) {
+      const baseSize = Number(editor.dataset.fontSize) || 14;
+      let node = range.startContainer;
+      if (node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+      if (node && editor.contains(node)) {
+        const computed = parseFloat(window.getComputedStyle(node).fontSize);
+        if (!Number.isNaN(computed)) return Math.round(computed);
+      }
+      return baseSize;
+    }
+
+    function applyFontSizeDelta(delta) {
+      const range = restoreSavedRangeOrEnd();
+
+      // Sem texto selecionado: ajusta o tamanho de fonte padrão do balão inteiro
+      if (range.collapsed) {
+        const currentBase = Number(editor.dataset.fontSize) || 14;
+        const nextBase = Math.min(24, Math.max(10, currentBase + delta));
+        editor.dataset.fontSize = String(nextBase);
+        editor.style.fontSize = `${nextBase}px`;
+        saveSelectionIfInside();
+        scheduleSave();
+        return;
+      }
+
+      // Com texto selecionado: ajusta o tamanho de fonte apenas do trecho selecionado
+      const currentSize = getRangeFontSize(range);
+      const nextSize = Math.min(26, Math.max(10, currentSize + delta));
+
+      try {
+        document.execCommand('styleWithCSS', false, false);
+        document.execCommand('fontSize', false, '7');
+      } catch (err) {
+        console.warn('Não foi possível alterar tamanho da fonte:', err);
+        return;
+      }
+
+      const fontTags = Array.from(editor.querySelectorAll('font[size="7"]'));
+      const createdSpans = [];
+
+      fontTags.forEach((fontEl) => {
+        const span = document.createElement('span');
+        span.style.fontSize = `${nextSize}px`;
+
+        // Remove tamanhos fixos de spans internos para permitir ajustes sucessivos
+        fontEl.querySelectorAll('span').forEach((innerSpan) => {
+          if (innerSpan.style && innerSpan.style.fontSize) {
+            innerSpan.style.fontSize = '';
+          }
+        });
+
+        while (fontEl.firstChild) {
+          span.appendChild(fontEl.firstChild);
+        }
+        fontEl.parentNode.replaceChild(span, fontEl);
+        createdSpans.push(span);
+      });
+
+      if (createdSpans.length > 0) {
+        const newRange = document.createRange();
+        newRange.setStartBefore(createdSpans[0]);
+        newRange.setEndAfter(createdSpans[createdSpans.length - 1]);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(newRange);
+        savedRange = newRange.cloneRange();
+      }
+
+      syncEmptyState();
+      updateToolbarActiveStates();
+      scheduleSave();
+    }
+
+    // Impede que os botões de formatação roubem o foco/seleção do texto
+    [boldBtn, italicBtn, underlineBtn, fontDecBtn, fontIncBtn, bulletBtn].forEach((btn) => {
+      btn.addEventListener('mousedown', (e) => e.preventDefault());
+    });
+
+    boldBtn.addEventListener('click', () => applyFormatCommand('bold'));
+    italicBtn.addEventListener('click', () => applyFormatCommand('italic'));
+    underlineBtn.addEventListener('click', () => applyFormatCommand('underline'));
+    fontDecBtn.addEventListener('click', () => applyFontSizeDelta(-2));
+    fontIncBtn.addEventListener('click', () => applyFontSizeDelta(2));
 
     headingInput.addEventListener('input', scheduleSave);
-    textarea.addEventListener('input', () => {
-      autoResizeTextarea(textarea);
+
+    editor.addEventListener('input', () => {
+      syncEmptyState();
+      saveSelectionIfInside();
+      updateToolbarActiveStates();
       scheduleSave();
     });
 
-    textarea.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        const pos = textarea.selectionStart;
-        const lineStart = textarea.value.lastIndexOf('\n', pos - 1) + 1;
-        const currentLine = textarea.value.slice(lineStart, pos);
+    editor.addEventListener('keyup', () => {
+      saveSelectionIfInside();
+      updateToolbarActiveStates();
+    });
 
-        if (currentLine.startsWith('• ')) {
+    editor.addEventListener('mouseup', () => {
+      saveSelectionIfInside();
+      updateToolbarActiveStates();
+    });
+
+    editor.addEventListener('focus', () => {
+      saveSelectionIfInside();
+      updateToolbarActiveStates();
+    });
+
+    editor.addEventListener('blur', () => {
+      saveSelectionIfInside();
+    });
+
+    // Cola apenas texto limpo para não trazer estilos quebrados de outros sites
+    editor.addEventListener('paste', (e) => {
+      e.preventDefault();
+      const text = (e.clipboardData || window.clipboardData).getData('text/plain');
+      insertPlainTextAtSelection(text);
+    });
+
+    // Continua lista com pontos automaticamente ao apertar Enter
+    editor.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return;
+        const range = sel.getRangeAt(0);
+        if (!editor.contains(range.commonAncestorContainer)) return;
+
+        const currentLine = getCurrentLineTextBeforeCaret(range);
+        if (currentLine.startsWith('• ') || currentLine.startsWith('•\u00A0')) {
           e.preventDefault();
           if (currentLine.trim() === '•') {
-            textarea.value = textarea.value.slice(0, lineStart) + textarea.value.slice(pos);
-            textarea.selectionStart = textarea.selectionEnd = lineStart;
+            // Encerra a lista se a linha só tinha o marcador vazio
+            if (range.startContainer.nodeType === Node.TEXT_NODE) {
+              const textNode = range.startContainer;
+              const offset = range.startOffset;
+              const bulletIdx = textNode.nodeValue.lastIndexOf('•', offset);
+              if (bulletIdx !== -1) {
+                textNode.nodeValue = textNode.nodeValue.slice(0, bulletIdx) + textNode.nodeValue.slice(offset);
+                const newRange = document.createRange();
+                newRange.setStart(textNode, bulletIdx);
+                newRange.collapse(true);
+                sel.removeAllRanges();
+                sel.addRange(newRange);
+                savedRange = newRange.cloneRange();
+              }
+            }
+            syncEmptyState();
+            scheduleSave();
           } else {
-            insertTextAtCursor(textarea, '\n• ');
+            insertPlainTextAtSelection('\n• ');
           }
-          autoResizeTextarea(textarea);
-          scheduleSave();
         }
       }
     });
 
     bulletBtn.addEventListener('click', () => {
-      const pos = textarea.selectionStart;
-      const before = textarea.value.slice(0, pos);
-      const needsNewline = before.length > 0 && !before.endsWith('\n');
-      insertTextAtCursor(textarea, (needsNewline ? '\n' : '') + '• ');
+      const range = restoreSavedRangeOrEnd();
+      const lineBefore = getCurrentLineTextBeforeCaret(range);
+      const needsNewline = lineBefore.trim().length > 0;
+      insertPlainTextAtSelection((needsNewline ? '\n' : '') + '• ');
+    });
+
+    dateToggleBtn.addEventListener('mousedown', () => {
+      saveSelectionIfInside();
     });
 
     dateToggleBtn.addEventListener('click', () => {
@@ -1652,7 +2126,7 @@ async function initBuilderPage() {
         formatted = ` (${startFmt || endFmt})`;
       }
 
-      insertTextAtCursor(textarea, formatted);
+      insertPlainTextAtSelection(formatted);
       datePopover.classList.add('hidden');
     });
 
@@ -1661,6 +2135,7 @@ async function initBuilderPage() {
       persistCurrentResume();
     });
 
+    syncEmptyState();
     return wrapper;
   }
 
@@ -1693,7 +2168,7 @@ async function initBuilderPage() {
     balloonsContainer.innerHTML = '';
     const balloons = resume.balloons && resume.balloons.length > 0
       ? resume.balloons
-      : [{ id: 'b_' + Date.now(), heading: '', content: '' }];
+      : [{ id: 'b_' + Date.now(), heading: '', content: '', contentHtml: '', fontSize: 14 }];
 
     balloons.forEach((b) => {
       balloonsContainer.appendChild(createBalloonElement(b));
@@ -1708,7 +2183,9 @@ async function initBuilderPage() {
     const newBalloon = {
       id: 'b_' + Date.now() + Math.random().toString(16).slice(2, 5),
       heading: '',
-      content: ''
+      content: '',
+      contentHtml: '',
+      fontSize: 14
     };
     const el = createBalloonElement(newBalloon);
     balloonsContainer.appendChild(el);
@@ -1841,27 +2318,35 @@ async function initBuilderPage() {
       : '';
 
     const sectionsHtml = (resume.balloons || [])
-      .filter((b) => String(b.heading || '').trim() || String(b.content || '').trim())
+      .filter((b) => String(b.heading || '').trim() || String(b.content || '').trim() || !isRichHtmlEmpty(b.contentHtml))
       .map((b) => {
         const headingText = String(b.heading || '').trim();
-        const lines = String(b.content || '')
-          .split('\n')
-          .map((line) => {
-            const trimmed = line.trim();
-            if (!trimmed) return '<div style="height:6px;"></div>';
-            if (trimmed.startsWith('•')) {
-              return `<div style="padding-left:14px; text-indent:-10px; margin-bottom:4px; word-break:break-word;">${escapeHtml(trimmed)}</div>`;
-            }
-            return `<div style="margin-bottom:4px; word-break:break-word;">${escapeHtml(line)}</div>`;
-          })
-          .join('');
+        const baseFontSize = b.fontSize && Number(b.fontSize) !== 14 ? Number(b.fontSize) : 13;
+
+        let bodyHtml = '';
+        if (typeof b.contentHtml === 'string' && !isRichHtmlEmpty(b.contentHtml)) {
+          bodyHtml = `<div style="font-size:${baseFontSize}px; color:#2b2b2b; white-space:pre-wrap; word-break:break-word; line-height:1.55;">${sanitizeRichHtml(b.contentHtml)}</div>`;
+        } else {
+          const lines = String(b.content || '')
+            .split('\n')
+            .map((line) => {
+              const trimmed = line.trim();
+              if (!trimmed) return '<div style="height:6px;"></div>';
+              if (trimmed.startsWith('•')) {
+                return `<div style="padding-left:14px; text-indent:-10px; margin-bottom:4px; word-break:break-word;">${escapeHtml(trimmed)}</div>`;
+              }
+              return `<div style="margin-bottom:4px; word-break:break-word;">${escapeHtml(line)}</div>`;
+            })
+            .join('');
+          bodyHtml = `<div style="font-size:${baseFontSize}px; color:#2b2b2b;">${lines}</div>`;
+        }
 
         return `
           <div style="margin-bottom:20px; page-break-inside:avoid;">
             ${headingText
               ? `<h3 style="font-size:14px; text-transform:uppercase; letter-spacing:0.6px; color:#1f1b16; border-bottom:2px solid #facc15; padding-bottom:4px; margin-bottom:8px;">${escapeHtml(headingText)}</h3>`
               : ''}
-            <div style="font-size:13px; color:#2b2b2b;">${lines}</div>
+            ${bodyHtml}
           </div>
         `;
       })
