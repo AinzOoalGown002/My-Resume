@@ -881,11 +881,133 @@ function isRichHtmlEmpty(html) {
   return (div.textContent || '').replace(/\u200B/g, '').trim() === '';
 }
 
+function getPlainTextFromHtml(html) {
+  const div = document.createElement('div');
+  div.innerHTML = String(html || '');
+  return (div.textContent || '').replace(/\u200B/g, '');
+}
+
 function getBalloonDisplayHtml(balloon) {
   if (balloon && typeof balloon.contentHtml === 'string' && balloon.contentHtml.trim() !== '') {
     return sanitizeRichHtml(balloon.contentHtml);
   }
   return plainTextToRichHtml(balloon ? balloon.content : '');
+}
+
+/* =========================================================
+   QUEBRA DE HTML RICO EM LINHAS INDIVIDUAIS PARA PDF
+   (Garante que nenhuma linha seja cortada ao meio entre páginas)
+   ========================================================= */
+function splitRichHtmlIntoLines(safeHtml) {
+  const root = document.createElement('div');
+  root.innerHTML = sanitizeRichHtml(safeHtml);
+
+  const lines = [];
+  let currentLine = document.createElement('div');
+  let hasInlineInCurrentLine = false;
+
+  const BLOCK_TAGS = new Set(['DIV', 'P', 'LI']);
+  const INLINE_TAGS = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'SPAN']);
+
+  function flushLine() {
+    lines.push(currentLine.innerHTML);
+    currentLine = document.createElement('div');
+    hasInlineInCurrentLine = false;
+  }
+
+  function appendTextWithStack(text, stack) {
+    if (!text) return;
+    let node = document.createTextNode(text);
+    for (let i = stack.length - 1; i >= 0; i--) {
+      const wrapper = stack[i].cloneNode(false);
+      wrapper.appendChild(node);
+      node = wrapper;
+    }
+    currentLine.appendChild(node);
+    hasInlineInCurrentLine = true;
+  }
+
+  function isOnlyBreak(el) {
+    const significant = Array.from(el.childNodes).filter((c) => {
+      if (c.nodeType === Node.TEXT_NODE) return c.nodeValue.length > 0;
+      return true;
+    });
+    return (
+      significant.length === 1 &&
+      significant[0].nodeType === Node.ELEMENT_NODE &&
+      significant[0].tagName === 'BR'
+    );
+  }
+
+  function walk(node, stack) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const parts = (node.nodeValue || '').replace(/\r\n/g, '\n').split('\n');
+      parts.forEach((part, idx) => {
+        if (idx > 0) flushLine();
+        if (part.length > 0) appendTextWithStack(part, stack);
+      });
+      return;
+    }
+
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const tag = node.tagName.toUpperCase();
+
+    if (tag === 'BR') {
+      flushLine();
+      return;
+    }
+
+    if (BLOCK_TAGS.has(tag)) {
+      if (hasInlineInCurrentLine) {
+        flushLine();
+      }
+      if (node.childNodes.length === 0 || isOnlyBreak(node)) {
+        lines.push('');
+        return;
+      }
+
+      const children = Array.from(node.childNodes);
+      const lastChild = children[children.length - 1];
+      const endIndex =
+        children.length > 1 &&
+        lastChild &&
+        lastChild.nodeType === Node.ELEMENT_NODE &&
+        lastChild.tagName === 'BR'
+          ? children.length - 1
+          : children.length;
+
+      for (let i = 0; i < endIndex; i++) {
+        walk(children[i], stack);
+      }
+      if (hasInlineInCurrentLine) {
+        flushLine();
+      }
+      return;
+    }
+
+    if (INLINE_TAGS.has(tag)) {
+      const nextStack = [...stack, node];
+      Array.from(node.childNodes).forEach((child) => walk(child, nextStack));
+      return;
+    }
+
+    Array.from(node.childNodes).forEach((child) => walk(child, stack));
+  }
+
+  Array.from(root.childNodes).forEach((child) => walk(child, []));
+  if (hasInlineInCurrentLine) {
+    flushLine();
+  }
+
+  // Remove linhas vazias extras no início e no fim do balão
+  while (lines.length > 0 && getPlainTextFromHtml(lines[0]).trim() === '') {
+    lines.shift();
+  }
+  while (lines.length > 0 && getPlainTextFromHtml(lines[lines.length - 1]).trim() === '') {
+    lines.pop();
+  }
+
+  return lines;
 }
 
 /* =========================================================
@@ -1923,7 +2045,6 @@ async function initBuilderPage() {
 
       if (!touchesEditor) return false;
 
-      // Ignora seleções colapsadas fora do editor
       if (rawRange.collapsed && !editor.contains(rawRange.startContainer)) {
         return false;
       }
@@ -2071,7 +2192,6 @@ async function initBuilderPage() {
       scheduleSave();
     }
 
-    // Coleta todos os nós de texto selecionados dentro do range (com corte preciso nas bordas)
     function getSelectedTextNodes(range, splitBoundaries = true) {
       const workRange = range.cloneRange();
 
@@ -2143,14 +2263,12 @@ async function initBuilderPage() {
     function applyFontSizeStep(direction) {
       const range = restoreSavedRangeOrEnd();
 
-      // Caso 1: Nada selecionado -> altera o tamanho de todo o balão de 1 em 1 degrau
       if (range.collapsed) {
         const currentBase = Number(editor.dataset.fontSize) || 14;
         const nextBase = getNextFontSize(currentBase, direction);
         editor.dataset.fontSize = String(nextBase);
         editor.style.fontSize = `${nextBase}px`;
 
-        // Atualiza também eventuais spans já redimensionados dentro do balão
         editor.querySelectorAll('span').forEach((span) => {
           if (span.style && span.style.fontSize) {
             const match = span.style.fontSize.trim().match(/^(\d+(?:\.\d+)?)px$/);
@@ -2167,7 +2285,6 @@ async function initBuilderPage() {
         return;
       }
 
-      // Caso 2: Texto selecionado (1 palavra, várias linhas ou tudo) -> altera apenas a seleção, degrau por degrau
       const selectedNodes = getSelectedTextNodes(range, true);
       if (selectedNodes.length === 0) return;
 
@@ -2201,7 +2318,6 @@ async function initBuilderPage() {
         }
       });
 
-      // Mantém exatamente o mesmo trecho selecionado para poder clicar várias vezes seguidas
       const firstText = selectedNodes[0];
       const lastText = selectedNodes[selectedNodes.length - 1];
       const newRange = document.createRange();
@@ -2219,7 +2335,6 @@ async function initBuilderPage() {
       scheduleSave();
     }
 
-    // Protege a seleção antes do clique/toque em qualquer botão da barra (desktop, celular e tablet)
     [boldBtn, italicBtn, underlineBtn, fontDecBtn, fontIncBtn, bulletBtn, dateToggleBtn].forEach((btn) => {
       btn.addEventListener('pointerdown', () => {
         captureCurrentSelection();
@@ -2250,14 +2365,12 @@ async function initBuilderPage() {
       updateToolbarActiveStates(true);
     });
 
-    // Cola apenas texto limpo para não trazer estilos quebrados de outros sites
     editor.addEventListener('paste', (e) => {
       e.preventDefault();
       const text = (e.clipboardData || window.clipboardData).getData('text/plain');
       insertPlainTextAtSelection(text);
     });
 
-    // Continua lista com pontos automaticamente ao apertar Enter
     editor.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         const sel = window.getSelection();
@@ -2492,11 +2605,19 @@ async function initBuilderPage() {
     }
   });
 
-  /* ---------- Gerar PDF e Exibir Pré-visualização (Desktop, Tablet e Celular) ---------- */
+  /* ---------- Gerar PDF e Exibir Pré-visualização (Quebra de Página Limpa) ---------- */
+  function renderPdfLineHtml(lineHtml) {
+    const plain = getPlainTextFromHtml(lineHtml).trim();
+    const isBullet = plain.startsWith('•');
+    const bulletStyle = isBullet ? 'padding-left:14px; text-indent:-10px;' : '';
+    return `<div class="pdf-line" style="break-inside:avoid; page-break-inside:avoid; padding:1px 0 3px 0; ${bulletStyle} word-break:break-word;">${lineHtml}</div>`;
+  }
+
   function buildPrintableResumeElement(resume, responsive = false) {
     const container = document.createElement('div');
-    container.style.width = responsive ? '100%' : '760px';
-    container.style.padding = responsive ? 'clamp(20px, 4vw, 38px)' : '36px 42px';
+    container.style.width = '100%';
+    container.style.padding = responsive ? 'clamp(20px, 4vw, 38px)' : '0';
+    container.style.margin = '0';
     container.style.background = '#ffffff';
     container.style.color = '#1a1a1a';
     container.style.fontFamily = 'Inter, Arial, sans-serif';
@@ -2509,7 +2630,7 @@ async function initBuilderPage() {
     ].filter(Boolean);
 
     const contactHtml = contactParts.length > 0
-      ? `<div style="font-size:12.5px; color:#5c5449; margin-top:6px; word-break:break-word;">${contactParts.map(escapeHtml).join('  •  ')}</div>`
+      ? `<div style="font-size:12.5px; color:#5c5449; padding-top:6px; word-break:break-word;">${contactParts.map(escapeHtml).join('  •  ')}</div>`
       : '';
 
     const sectionsHtml = (resume.balloons || [])
@@ -2517,40 +2638,75 @@ async function initBuilderPage() {
       .map((b) => {
         const headingText = String(b.heading || '').trim();
         const baseFontSize = Math.min(26, Math.max(10, Math.round(Number(b.fontSize) || 14)));
+        const richSource = typeof b.contentHtml === 'string' && !isRichHtmlEmpty(b.contentHtml)
+          ? b.contentHtml
+          : plainTextToRichHtml(b.content || '');
 
-        let bodyHtml = '';
-        if (typeof b.contentHtml === 'string' && !isRichHtmlEmpty(b.contentHtml)) {
-          bodyHtml = `<div style="font-size:${baseFontSize}px; color:#2b2b2b; white-space:pre-wrap; word-break:break-word; line-height:1.55;">${sanitizeRichHtml(b.contentHtml)}</div>`;
-        } else {
-          const lines = String(b.content || '')
-            .split('\n')
-            .map((line) => {
-              const trimmed = line.trim();
-              if (!trimmed) return '<div style="height:6px;"></div>';
-              if (trimmed.startsWith('•')) {
-                return `<div style="padding-left:14px; text-indent:-10px; margin-bottom:4px; word-break:break-word;">${escapeHtml(trimmed)}</div>`;
-              }
-              return `<div style="margin-bottom:4px; word-break:break-word;">${escapeHtml(line)}</div>`;
-            })
-            .join('');
-          bodyHtml = `<div style="font-size:${baseFontSize}px; color:#2b2b2b;">${lines}</div>`;
+        const lines = splitRichHtmlIntoLines(richSource);
+
+        // Agrupa linhas consecutivas (ex: blocos de curso/experiência separados por linha em branco)
+        const groups = [];
+        let currentGroup = [];
+        lines.forEach((lineHtml) => {
+          if (getPlainTextFromHtml(lineHtml).trim() === '') {
+            if (currentGroup.length > 0) {
+              groups.push(currentGroup);
+              currentGroup = [];
+            }
+          } else {
+            currentGroup.push(lineHtml);
+          }
+        });
+        if (currentGroup.length > 0) {
+          groups.push(currentGroup);
         }
 
-        return `
-          <div style="margin-bottom:20px; page-break-inside:avoid;">
-            ${headingText
-              ? `<h3 style="font-size:14px; text-transform:uppercase; letter-spacing:0.6px; color:#1f1b16; border-bottom:2px solid #facc15; padding-bottom:4px; margin-bottom:8px;">${escapeHtml(headingText)}</h3>`
-              : ''}
-            ${bodyHtml}
-          </div>
-        `;
+        const renderGroupHtml = (group, isLastGroup) => {
+          const innerLines = group.map(renderPdfLineHtml).join('');
+          const padBottom = isLastGroup ? '0' : '10px';
+          // Blocos de até 6 linhas ficam juntos na mesma página; blocos maiores quebram linha a linha sem cortar letras
+          if (group.length <= 6) {
+            return `<div class="pdf-entry" style="break-inside:avoid; page-break-inside:avoid; padding-bottom:${padBottom};">${innerLines}</div>`;
+          }
+          return `<div style="padding-bottom:${padBottom};">${innerLines}</div>`;
+        };
+
+        const headingHtml = headingText
+          ? `<h3 style="font-size:14px; text-transform:uppercase; letter-spacing:0.6px; color:#1f1b16; border-bottom:2px solid #facc15; padding-bottom:4px; margin:0 0 8px 0;">${escapeHtml(headingText)}</h3>`
+          : '';
+
+        let sectionContentHtml = '';
+        if (headingHtml && groups.length > 0 && groups[0].length <= 6) {
+          const firstBlock = renderGroupHtml(groups[0], groups.length === 1);
+          const restBlocks = groups
+            .slice(1)
+            .map((g, idx) => renderGroupHtml(g, idx === groups.length - 2))
+            .join('');
+          sectionContentHtml = `
+            <div class="pdf-heading-group" style="break-inside:avoid; page-break-inside:avoid;">
+              ${headingHtml}
+              <div style="font-size:${baseFontSize}px; color:#2b2b2b; line-height:1.55;">${firstBlock}</div>
+            </div>
+            ${restBlocks ? `<div style="font-size:${baseFontSize}px; color:#2b2b2b; line-height:1.55;">${restBlocks}</div>` : ''}
+          `;
+        } else {
+          const allBlocks = groups
+            .map((g, idx) => renderGroupHtml(g, idx === groups.length - 1))
+            .join('');
+          sectionContentHtml = `
+            ${headingHtml ? `<div class="pdf-heading-group" style="break-inside:avoid; page-break-inside:avoid;">${headingHtml}</div>` : ''}
+            <div style="font-size:${baseFontSize}px; color:#2b2b2b; line-height:1.55;">${allBlocks}</div>
+          `;
+        }
+
+        return `<div class="pdf-section" style="padding-bottom:18px;">${sectionContentHtml}</div>`;
       })
       .join('');
 
     const subtitleText = String(resume.subtitle || '').trim();
 
     container.innerHTML = `
-      <div style="border-bottom:3px solid #ca8a04; padding-bottom:14px; margin-bottom:22px;">
+      <div class="pdf-header" style="break-inside:avoid; page-break-inside:avoid; border-bottom:3px solid #ca8a04; padding-bottom:14px; margin-bottom:18px;">
         <h1 style="font-size:26px; font-weight:800; color:#111; margin:0 0 6px 0; word-break:break-word;">
           ${escapeHtml(resume.title || currentUser.fullName)}
         </h1>
@@ -2567,7 +2723,7 @@ async function initBuilderPage() {
 
   function getPdfOptions(fileName) {
     return {
-      margin: 10,
+      margin: [14, 14, 14, 14],
       filename: `${fileName}.pdf`,
       image: { type: 'jpeg', quality: 0.98 },
       html2canvas: {
@@ -2577,7 +2733,11 @@ async function initBuilderPage() {
         scrollY: 0,
         backgroundColor: '#ffffff'
       },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak: {
+        mode: ['css', 'legacy'],
+        avoid: ['.pdf-header', '.pdf-heading-group', '.pdf-entry', '.pdf-line']
+      }
     };
   }
 
@@ -2598,6 +2758,10 @@ async function initBuilderPage() {
     const printEl = buildPrintableResumeElement(resume, false);
 
     try {
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+
       const pdfBlob = await html2pdf()
         .set(getPdfOptions(resume.fileName))
         .from(printEl)
