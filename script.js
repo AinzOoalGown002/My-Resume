@@ -67,6 +67,9 @@ const COLLECTIONS = {
   RESUMES: 'resumes'
 };
 
+// Escala progressiva de tamanhos de fonte (sobe/desce de 1 em 1 degrau)
+const FONT_SIZE_STEPS = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26];
+
 /* =========================================================
    ESTILOS INJETADOS PARA O EDITOR RICO E AVISO DE DATA
    ========================================================= */
@@ -80,6 +83,8 @@ function injectRichEditorStyles() {
       flex-wrap: wrap;
       align-items: center;
       gap: 8px;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
     .toolbar-divider {
@@ -96,6 +101,7 @@ function injectRichEditorStyles() {
       justify-content: center;
       font-size: 14px;
       line-height: 1.1;
+      touch-action: manipulation;
     }
 
     .tool-btn.format-btn.active {
@@ -103,6 +109,22 @@ function injectRichEditorStyles() {
       border-color: #ca8a04;
       color: #1f1b16;
       box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+    }
+
+    .font-size-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 32px;
+      padding: 4px 6px;
+      border-radius: 8px;
+      background: rgba(250, 204, 21, 0.22);
+      border: 1px solid rgba(202, 138, 4, 0.35);
+      color: #5c4b14;
+      font-size: 12px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
     }
 
     .balloon-rich-editor {
@@ -751,8 +773,46 @@ function formatPhoneByLang(rawValue, lang) {
 }
 
 /* =========================================================
-   UTILITÁRIOS DE FORMATAÇÃO RICA (SANITIZAÇÃO E CONVERSÃO)
+   UTILITÁRIOS DE FORMATAÇÃO RICA (TAMANHO DE FONTE E HTML)
    ========================================================= */
+function getNextFontSize(currentSize, direction) {
+  const rounded = Math.round(Number(currentSize) || 14);
+  if (direction > 0) {
+    for (let i = 0; i < FONT_SIZE_STEPS.length; i++) {
+      if (FONT_SIZE_STEPS[i] > rounded) return FONT_SIZE_STEPS[i];
+    }
+    return FONT_SIZE_STEPS[FONT_SIZE_STEPS.length - 1];
+  }
+  for (let i = FONT_SIZE_STEPS.length - 1; i >= 0; i--) {
+    if (FONT_SIZE_STEPS[i] < rounded) return FONT_SIZE_STEPS[i];
+  }
+  return FONT_SIZE_STEPS[0];
+}
+
+function getExplicitNodeFontSize(node, editor) {
+  const baseSize = Number(editor.dataset.fontSize) || 14;
+  let el = node && node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+  while (el && el !== editor) {
+    if (el.style && el.style.fontSize) {
+      const match = el.style.fontSize.trim().match(/^(\d+(?:\.\d+)?)px$/);
+      if (match) return Math.round(parseFloat(match[1]));
+    }
+    el = el.parentElement;
+  }
+  return baseSize;
+}
+
+function clampRangeToEditor(range, editor) {
+  const clamped = range.cloneRange();
+  if (!editor.contains(clamped.startContainer)) {
+    clamped.setStart(editor, 0);
+  }
+  if (!editor.contains(clamped.endContainer)) {
+    clamped.setEnd(editor, editor.childNodes.length);
+  }
+  return clamped;
+}
+
 function plainTextToRichHtml(text) {
   return escapeHtml(text || '').replace(/\r?\n/g, '<br>');
 }
@@ -780,7 +840,7 @@ function sanitizeRichHtml(rawHtml) {
         const fs = node.style && node.style.fontSize ? node.style.fontSize.trim() : '';
         const match = fs.match(/^(\d+(?:\.\d+)?)px$/);
         if (match) {
-          const px = Math.min(26, Math.max(10, parseFloat(match[1])));
+          const px = Math.min(26, Math.max(10, Math.round(parseFloat(match[1]))));
           targetEl.style.fontSize = `${px}px`;
         }
         const fw = node.style && node.style.fontWeight ? String(node.style.fontWeight) : '';
@@ -790,7 +850,10 @@ function sanitizeRichHtml(rawHtml) {
         if (node.style && node.style.fontStyle === 'italic') {
           targetEl.style.fontStyle = 'italic';
         }
-        if (node.style && String(node.style.textDecoration || '').includes('underline')) {
+        const td = node.style
+          ? `${node.style.textDecoration || ''} ${node.style.textDecorationLine || ''}`
+          : '';
+        if (td.includes('underline')) {
           targetEl.style.textDecoration = 'underline';
         }
       }
@@ -1483,6 +1546,15 @@ async function initBuilderPage() {
   let lastGeneratedPdfBlobUrl = null;
   let saveTimer = null;
 
+  // Monitor global de seleção (funciona no desktop, celular, tablet e seleções que passem da borda)
+  document.addEventListener('selectionchange', () => {
+    balloonsContainer.querySelectorAll('.balloon-wrapper').forEach((wrapper) => {
+      if (typeof wrapper._onSelectionChange === 'function') {
+        wrapper._onSelectionChange();
+      }
+    });
+  });
+
   function getUserResumes() {
     return userResumesCache;
   }
@@ -1709,6 +1781,8 @@ async function initBuilderPage() {
     wrapper.className = 'balloon-wrapper';
     wrapper.dataset.balloonId = balloonData.id;
 
+    const initialFontSize = Math.min(26, Math.max(10, Math.round(Number(balloonData.fontSize) || 14)));
+
     wrapper.innerHTML = `
       <div class="balloon-title-bar">
         <input
@@ -1732,9 +1806,13 @@ async function initBuilderPage() {
           <button type="button" class="tool-btn format-btn btn-underline" data-i18n-title="underlineTooltip" title="${escapeHtml(t('underlineTooltip'))}" aria-label="Underline">
             <u>U</u>
           </button>
+
+          <span class="toolbar-divider" aria-hidden="true"></span>
+
           <button type="button" class="tool-btn format-btn btn-font-dec" data-i18n-title="fontDecreaseTooltip" title="${escapeHtml(t('fontDecreaseTooltip'))}" aria-label="Decrease font size">
             A-
           </button>
+          <span class="font-size-badge" aria-live="polite">${initialFontSize}</span>
           <button type="button" class="tool-btn format-btn btn-font-inc" data-i18n-title="fontIncreaseTooltip" title="${escapeHtml(t('fontIncreaseTooltip'))}" aria-label="Increase font size">
             A+
           </button>
@@ -1789,6 +1867,7 @@ async function initBuilderPage() {
     const italicBtn = wrapper.querySelector('.btn-italic');
     const underlineBtn = wrapper.querySelector('.btn-underline');
     const fontDecBtn = wrapper.querySelector('.btn-font-dec');
+    const fontSizeBadge = wrapper.querySelector('.font-size-badge');
     const fontIncBtn = wrapper.querySelector('.btn-font-inc');
     const bulletBtn = wrapper.querySelector('.btn-bullet');
     const dateToggleBtn = wrapper.querySelector('.btn-date-toggle');
@@ -1799,13 +1878,22 @@ async function initBuilderPage() {
     const applyDateBtn = wrapper.querySelector('.btn-apply-date');
 
     let savedRange = null;
+    let isToolbarActionPending = false;
+    let toolbarLockTimer = null;
 
-    const initialFontSize = Number(balloonData.fontSize) || 14;
     editor.dataset.fontSize = String(initialFontSize);
     editor.style.fontSize = `${initialFontSize}px`;
 
     headingInput.value = balloonData.heading || '';
     editor.innerHTML = getBalloonDisplayHtml(balloonData);
+
+    function lockSelectionBriefly() {
+      isToolbarActionPending = true;
+      clearTimeout(toolbarLockTimer);
+      toolbarLockTimer = setTimeout(() => {
+        isToolbarActionPending = false;
+      }, 250);
+    }
 
     function syncEmptyState() {
       const empty = isRichHtmlEmpty(editor.innerHTML);
@@ -1815,13 +1903,33 @@ async function initBuilderPage() {
       }
     }
 
-    function saveSelectionIfInside() {
-      const sel = window.getSelection();
-      if (!sel || sel.rangeCount === 0) return;
-      const range = sel.getRangeAt(0);
-      if (editor.contains(range.commonAncestorContainer)) {
-        savedRange = range.cloneRange();
+    function updateFontBadge(size) {
+      if (fontSizeBadge) {
+        fontSizeBadge.textContent = String(Math.round(Number(size) || Number(editor.dataset.fontSize) || 14));
       }
+    }
+
+    function captureCurrentSelection() {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0) return false;
+      const rawRange = sel.getRangeAt(0);
+
+      let touchesEditor = false;
+      try {
+        touchesEditor = editor.contains(rawRange.commonAncestorContainer) || rawRange.intersectsNode(editor);
+      } catch {
+        touchesEditor = false;
+      }
+
+      if (!touchesEditor) return false;
+
+      // Ignora seleções colapsadas fora do editor
+      if (rawRange.collapsed && !editor.contains(rawRange.startContainer)) {
+        return false;
+      }
+
+      savedRange = clampRangeToEditor(rawRange, editor);
+      return true;
     }
 
     function placeCaretAtEnd() {
@@ -1838,24 +1946,29 @@ async function initBuilderPage() {
 
     function restoreSavedRangeOrEnd() {
       editor.focus();
-      if (savedRange && editor.contains(savedRange.commonAncestorContainer)) {
-        const sel = window.getSelection();
-        sel.removeAllRanges();
-        sel.addRange(savedRange);
-        return sel.getRangeAt(0);
+      if (savedRange) {
+        try {
+          if (editor.contains(savedRange.startContainer) && editor.contains(savedRange.endContainer)) {
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(savedRange);
+            return sel.getRangeAt(0);
+          }
+        } catch {
+          // Se o nó salvo não existir mais, vai para o final
+        }
       }
       return placeCaretAtEnd();
     }
 
-    function updateToolbarActiveStates() {
-      const sel = window.getSelection();
-      const inside = sel && sel.rangeCount > 0 && editor.contains(sel.getRangeAt(0).commonAncestorContainer);
-      if (!inside) {
+    function updateToolbarActiveStates(activeInsideEditor) {
+      if (!activeInsideEditor) {
         boldBtn.classList.remove('active');
         italicBtn.classList.remove('active');
         underlineBtn.classList.remove('active');
         return;
       }
+
       try {
         boldBtn.classList.toggle('active', document.queryCommandState('bold'));
         italicBtn.classList.toggle('active', document.queryCommandState('italic'));
@@ -1863,7 +1976,27 @@ async function initBuilderPage() {
       } catch {
         // Ignora caso o navegador não suporte queryCommandState no momento
       }
+
+      if (savedRange) {
+        if (!savedRange.collapsed) {
+          const previewNodes = getSelectedTextNodes(savedRange, false);
+          const firstReadable = previewNodes.find((n) => n.nodeValue.trim().length > 0) || previewNodes[0];
+          if (firstReadable) {
+            updateFontBadge(getExplicitNodeFontSize(firstReadable, editor));
+            return;
+          }
+        }
+        updateFontBadge(getExplicitNodeFontSize(savedRange.startContainer, editor));
+      } else {
+        updateFontBadge(editor.dataset.fontSize);
+      }
     }
+
+    wrapper._onSelectionChange = () => {
+      if (isToolbarActionPending) return;
+      const captured = captureCurrentSelection();
+      updateToolbarActiveStates(captured);
+    };
 
     function getCurrentLineTextBeforeCaret(range) {
       let block = range.startContainer;
@@ -1920,7 +2053,7 @@ async function initBuilderPage() {
       }
 
       syncEmptyState();
-      updateToolbarActiveStates();
+      updateToolbarActiveStates(true);
       scheduleSave();
     }
 
@@ -1932,122 +2065,189 @@ async function initBuilderPage() {
       } catch (err) {
         console.warn('Comando de formatação falhou:', command, err);
       }
-      saveSelectionIfInside();
+      captureCurrentSelection();
       syncEmptyState();
-      updateToolbarActiveStates();
+      updateToolbarActiveStates(true);
       scheduleSave();
     }
 
-    function getRangeFontSize(range) {
-      const baseSize = Number(editor.dataset.fontSize) || 14;
-      let node = range.startContainer;
-      if (node.nodeType === Node.TEXT_NODE) node = node.parentElement;
-      if (node && editor.contains(node)) {
-        const computed = parseFloat(window.getComputedStyle(node).fontSize);
-        if (!Number.isNaN(computed)) return Math.round(computed);
+    // Coleta todos os nós de texto selecionados dentro do range (com corte preciso nas bordas)
+    function getSelectedTextNodes(range, splitBoundaries = true) {
+      const workRange = range.cloneRange();
+
+      if (splitBoundaries) {
+        if (
+          workRange.startContainer === workRange.endContainer &&
+          workRange.startContainer.nodeType === Node.TEXT_NODE
+        ) {
+          let textNode = workRange.startContainer;
+          const startOff = workRange.startOffset;
+          const endOff = workRange.endOffset;
+
+          if (endOff < textNode.nodeValue.length) {
+            textNode.splitText(endOff);
+          }
+          if (startOff > 0) {
+            textNode = textNode.splitText(startOff);
+          }
+
+          workRange.setStart(textNode, 0);
+          workRange.setEnd(textNode, textNode.nodeValue.length);
+        } else {
+          if (
+            workRange.endContainer.nodeType === Node.TEXT_NODE &&
+            workRange.endOffset > 0 &&
+            workRange.endOffset < workRange.endContainer.nodeValue.length
+          ) {
+            workRange.endContainer.splitText(workRange.endOffset);
+            workRange.setEnd(workRange.endContainer, workRange.endContainer.nodeValue.length);
+          }
+
+          if (
+            workRange.startContainer.nodeType === Node.TEXT_NODE &&
+            workRange.startOffset > 0 &&
+            workRange.startOffset < workRange.startContainer.nodeValue.length
+          ) {
+            const rightPart = workRange.startContainer.splitText(workRange.startOffset);
+            workRange.setStart(rightPart, 0);
+          }
+        }
       }
-      return baseSize;
+
+      const nodes = [];
+      const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, null);
+      let current = walker.nextNode();
+
+      while (current) {
+        if (current.nodeValue && current.nodeValue.length > 0) {
+          try {
+            if (splitBoundaries) {
+              const startCmp = workRange.comparePoint(current, 0);
+              const endCmp = workRange.comparePoint(current, current.nodeValue.length);
+              if (startCmp === 0 && endCmp === 0) {
+                nodes.push(current);
+              }
+            } else if (workRange.intersectsNode(current)) {
+              nodes.push(current);
+            }
+          } catch {
+            // Ignora nós fora da árvore
+          }
+        }
+        current = walker.nextNode();
+      }
+
+      return nodes;
     }
 
-    function applyFontSizeDelta(delta) {
+    function applyFontSizeStep(direction) {
       const range = restoreSavedRangeOrEnd();
 
-      // Sem texto selecionado: ajusta o tamanho de fonte padrão do balão inteiro
+      // Caso 1: Nada selecionado -> altera o tamanho de todo o balão de 1 em 1 degrau
       if (range.collapsed) {
         const currentBase = Number(editor.dataset.fontSize) || 14;
-        const nextBase = Math.min(24, Math.max(10, currentBase + delta));
+        const nextBase = getNextFontSize(currentBase, direction);
         editor.dataset.fontSize = String(nextBase);
         editor.style.fontSize = `${nextBase}px`;
-        saveSelectionIfInside();
+
+        // Atualiza também eventuais spans já redimensionados dentro do balão
+        editor.querySelectorAll('span').forEach((span) => {
+          if (span.style && span.style.fontSize) {
+            const match = span.style.fontSize.trim().match(/^(\d+(?:\.\d+)?)px$/);
+            if (match) {
+              const nextSpanSize = getNextFontSize(parseFloat(match[1]), direction);
+              span.style.fontSize = `${nextSpanSize}px`;
+            }
+          }
+        });
+
+        updateFontBadge(nextBase);
+        captureCurrentSelection();
         scheduleSave();
         return;
       }
 
-      // Com texto selecionado: ajusta o tamanho de fonte apenas do trecho selecionado
-      const currentSize = getRangeFontSize(range);
-      const nextSize = Math.min(26, Math.max(10, currentSize + delta));
+      // Caso 2: Texto selecionado (1 palavra, várias linhas ou tudo) -> altera apenas a seleção, degrau por degrau
+      const selectedNodes = getSelectedTextNodes(range, true);
+      if (selectedNodes.length === 0) return;
 
-      try {
-        document.execCommand('styleWithCSS', false, false);
-        document.execCommand('fontSize', false, '7');
-      } catch (err) {
-        console.warn('Não foi possível alterar tamanho da fonte:', err);
-        return;
-      }
+      let badgeSize = null;
 
-      const fontTags = Array.from(editor.querySelectorAll('font[size="7"]'));
-      const createdSpans = [];
+      selectedNodes.forEach((textNode) => {
+        const currentSize = getExplicitNodeFontSize(textNode, editor);
+        const nextSize = getNextFontSize(currentSize, direction);
 
-      fontTags.forEach((fontEl) => {
-        const span = document.createElement('span');
-        span.style.fontSize = `${nextSize}px`;
-
-        // Remove tamanhos fixos de spans internos para permitir ajustes sucessivos
-        fontEl.querySelectorAll('span').forEach((innerSpan) => {
-          if (innerSpan.style && innerSpan.style.fontSize) {
-            innerSpan.style.fontSize = '';
-          }
-        });
-
-        while (fontEl.firstChild) {
-          span.appendChild(fontEl.firstChild);
+        if (badgeSize === null && textNode.nodeValue.trim().length > 0) {
+          badgeSize = nextSize;
         }
-        fontEl.parentNode.replaceChild(span, fontEl);
-        createdSpans.push(span);
+
+        const parent = textNode.parentElement;
+        const canReuseSpan =
+          parent &&
+          parent !== editor &&
+          parent.tagName === 'SPAN' &&
+          parent.childNodes.length === 1 &&
+          !parent.style.fontWeight &&
+          !parent.style.fontStyle &&
+          !parent.style.textDecoration;
+
+        if (canReuseSpan) {
+          parent.style.fontSize = `${nextSize}px`;
+        } else {
+          const span = document.createElement('span');
+          span.style.fontSize = `${nextSize}px`;
+          textNode.parentNode.insertBefore(span, textNode);
+          span.appendChild(textNode);
+        }
       });
 
-      if (createdSpans.length > 0) {
-        const newRange = document.createRange();
-        newRange.setStartBefore(createdSpans[0]);
-        newRange.setEndAfter(createdSpans[createdSpans.length - 1]);
-        const sel = window.getSelection();
-        sel.removeAllRanges();
-        sel.addRange(newRange);
-        savedRange = newRange.cloneRange();
-      }
+      // Mantém exatamente o mesmo trecho selecionado para poder clicar várias vezes seguidas
+      const firstText = selectedNodes[0];
+      const lastText = selectedNodes[selectedNodes.length - 1];
+      const newRange = document.createRange();
+      newRange.setStart(firstText, 0);
+      newRange.setEnd(lastText, lastText.nodeValue.length);
 
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(newRange);
+      savedRange = newRange.cloneRange();
+
+      updateFontBadge(badgeSize !== null ? badgeSize : getExplicitNodeFontSize(firstText, editor));
       syncEmptyState();
-      updateToolbarActiveStates();
+      updateToolbarActiveStates(true);
       scheduleSave();
     }
 
-    // Impede que os botões de formatação roubem o foco/seleção do texto
-    [boldBtn, italicBtn, underlineBtn, fontDecBtn, fontIncBtn, bulletBtn].forEach((btn) => {
-      btn.addEventListener('mousedown', (e) => e.preventDefault());
+    // Protege a seleção antes do clique/toque em qualquer botão da barra (desktop, celular e tablet)
+    [boldBtn, italicBtn, underlineBtn, fontDecBtn, fontIncBtn, bulletBtn, dateToggleBtn].forEach((btn) => {
+      btn.addEventListener('pointerdown', () => {
+        captureCurrentSelection();
+        lockSelectionBriefly();
+      });
+      btn.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+      });
     });
 
     boldBtn.addEventListener('click', () => applyFormatCommand('bold'));
     italicBtn.addEventListener('click', () => applyFormatCommand('italic'));
     underlineBtn.addEventListener('click', () => applyFormatCommand('underline'));
-    fontDecBtn.addEventListener('click', () => applyFontSizeDelta(-2));
-    fontIncBtn.addEventListener('click', () => applyFontSizeDelta(2));
+    fontDecBtn.addEventListener('click', () => applyFontSizeStep(-1));
+    fontIncBtn.addEventListener('click', () => applyFontSizeStep(1));
 
     headingInput.addEventListener('input', scheduleSave);
 
     editor.addEventListener('input', () => {
       syncEmptyState();
-      saveSelectionIfInside();
-      updateToolbarActiveStates();
+      captureCurrentSelection();
+      updateToolbarActiveStates(true);
       scheduleSave();
     });
 
-    editor.addEventListener('keyup', () => {
-      saveSelectionIfInside();
-      updateToolbarActiveStates();
-    });
-
-    editor.addEventListener('mouseup', () => {
-      saveSelectionIfInside();
-      updateToolbarActiveStates();
-    });
-
     editor.addEventListener('focus', () => {
-      saveSelectionIfInside();
-      updateToolbarActiveStates();
-    });
-
-    editor.addEventListener('blur', () => {
-      saveSelectionIfInside();
+      captureCurrentSelection();
+      updateToolbarActiveStates(true);
     });
 
     // Cola apenas texto limpo para não trazer estilos quebrados de outros sites
@@ -2069,7 +2269,6 @@ async function initBuilderPage() {
         if (currentLine.startsWith('• ') || currentLine.startsWith('•\u00A0')) {
           e.preventDefault();
           if (currentLine.trim() === '•') {
-            // Encerra a lista se a linha só tinha o marcador vazio
             if (range.startContainer.nodeType === Node.TEXT_NODE) {
               const textNode = range.startContainer;
               const offset = range.startOffset;
@@ -2098,10 +2297,6 @@ async function initBuilderPage() {
       const lineBefore = getCurrentLineTextBeforeCaret(range);
       const needsNewline = lineBefore.trim().length > 0;
       insertPlainTextAtSelection((needsNewline ? '\n' : '') + '• ');
-    });
-
-    dateToggleBtn.addEventListener('mousedown', () => {
-      saveSelectionIfInside();
     });
 
     dateToggleBtn.addEventListener('click', () => {
@@ -2321,7 +2516,7 @@ async function initBuilderPage() {
       .filter((b) => String(b.heading || '').trim() || String(b.content || '').trim() || !isRichHtmlEmpty(b.contentHtml))
       .map((b) => {
         const headingText = String(b.heading || '').trim();
-        const baseFontSize = b.fontSize && Number(b.fontSize) !== 14 ? Number(b.fontSize) : 13;
+        const baseFontSize = Math.min(26, Math.max(10, Math.round(Number(b.fontSize) || 14)));
 
         let bodyHtml = '';
         if (typeof b.contentHtml === 'string' && !isRichHtmlEmpty(b.contentHtml)) {
