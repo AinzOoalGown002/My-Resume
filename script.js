@@ -1,74 +1,50 @@
-/* =========================================================
-   CONFIGURAÇÕES PRINCIPAIS — EDITE AQUI SE PRECISAR
-   ========================================================= */
-const CONFIG = {
-  // E-mail exibido na mensagem de recurso quando alguém é recusado
-  ADMIN_EMAIL: 'bruno.rodrigues.00216@gmail.com',
+const API_URL = '/api/app';
 
-  // Senha para abrir a página permissoes.html
-  ADMIN_PASSWORD: 'Tohru_002*',
-
-  // Criadores e Administradores pré-cadastrados (acesso permanente, não podem ser removidos)
-  CREATOR_ADMINS: [
-    { fullName: 'Bruno Rodrigues', email: 'bruno.nakano.002@gmail.com' },
-    { fullName: 'Letícia Regina Pinheiro', email: 'Leticiavidotop24@gmail.com' }
-  ],
-
-  // Fotos do slideshow do botão "Conheça o belo criador deste site"
-  CREATOR_PHOTOS: [
-    'img/b64_foto_1.jpg',
-    'img/b64_foto_2.jpg',
-    'img/b64_foto_3.jpg',
-    'img/b64_foto_4.jpg',
-    'img/b64_foto_5.jpg',
-    'img/b64_foto_6.jpg',
-    'img/b64_foto_7.jpg'
-  ],
-
-  // Imagens do botão circular e da tela cheia em permissoes.html
-  ADMIN_SECRET_ICON: 'img/especial_icon.jpg',
-  ADMIN_SECRET_IMAGE: 'img/nosso_preciso_futuro.jpg',
-
-  // Configuração do Firebase (Banco na nuvem)
-  FIREBASE: {
-    apiKey: 'AIzaSyB22LojpR7XYGNqvgu_h8eZJ6u6hZhWcgg',
-    authDomain: 'b64-l64-resume.firebaseapp.com',
-    projectId: 'b64-l64-resume',
-    storageBucket: 'b64-l64-resume.firebasestorage.app',
-    messagingSenderId: '602882109441',
-    appId: '1:602882109441:web:2ee222a66f350b988f5000'
-  },
-
-  // Opcional: para envio 100% automático de e-mail sem abrir seu aplicativo de e-mail
-  EMAILJS: {
-    enabled: false,
-    publicKey: 'SUA_PUBLIC_KEY',
-    serviceId: 'SEU_SERVICE_ID',
-    templateId: 'SEU_TEMPLATE_ID'
-  }
-};
-
-/* =========================================================
-   CHAVES DE ARMAZENAMENTO LOCAL E COLEÇÕES DO FIRESTORE
-   ========================================================= */
 const KEYS = {
-  PENDING: 'b64_pending_users',
-  APPROVED: 'b64_approved_users',
   CURRENT_USER: 'b64_current_user',
-  RESUMES: 'b64_resumes_by_email',
   LANG: 'b64_lang',
-  ADMIN_SESSION: 'b64_admin_unlocked',
-  CLOUD_MIGRATED: 'b64_cloud_migrated_v1'
+  ADMIN_SESSION: 'b64_admin_token'
 };
 
-const COLLECTIONS = {
-  PENDING: 'pending_users',
-  APPROVED: 'approved_users',
-  RESUMES: 'resumes'
-};
-
-// Escala progressiva de tamanhos de fonte (sobe/desce de 1 em 1 degrau)
 const FONT_SIZE_STEPS = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26];
+
+/* =========================================================
+   COMUNICAÇÃO COM O BACKEND SEGURO (/api/app)
+   ========================================================= */
+async function apiRequest(action, payload = {}, token = null) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ action, ...payload })
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || `Erro HTTP ${res.status}`);
+    err.status = res.status;
+    err.code = data.code || '';
+    err.data = data;
+    throw err;
+  }
+
+  return data;
+}
+
+async function fetchPrivateImageBlobUrl(queryString, token) {
+  const res = await fetch(`${API_URL}?${queryString}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
 
 /* =========================================================
    ESTILOS INJETADOS PARA O EDITOR RICO E AVISO DE DATA
@@ -164,246 +140,24 @@ function injectRichEditorStyles() {
       color: #6b5f49;
       line-height: 1.4;
     }
+
+    .admin-usage-meta {
+      margin-top: 4px;
+      font-size: 11.5px;
+      color: #6b5f49;
+    }
+
+    .admin-usage-meta.warning {
+      color: #b45309;
+      font-weight: 600;
+    }
+
+    .admin-usage-meta.danger {
+      color: #b91c1c;
+      font-weight: 700;
+    }
   `;
   document.head.appendChild(style);
-}
-
-/* =========================================================
-   CAMADA DE BANCO DE DADOS NA NUVEM (FIREBASE FIRESTORE)
-   ========================================================= */
-const CLOUD = {
-  ready: false,
-  db: null,
-  api: null
-};
-
-async function initCloudDB() {
-  if (CLOUD.ready) return true;
-  try {
-    const [appMod, fsMod] = await Promise.all([
-      import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js'),
-      import('https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js')
-    ]);
-
-    const app = appMod.initializeApp(CONFIG.FIREBASE);
-    CLOUD.db = fsMod.getFirestore(app);
-    CLOUD.api = fsMod;
-    CLOUD.ready = true;
-
-    await migrateLocalDataToCloudOnce();
-    return true;
-  } catch (err) {
-    console.error('Erro ao conectar no Firebase Firestore (usando fallback local):', err);
-    CLOUD.ready = false;
-    return false;
-  }
-}
-
-function sanitizeForFirestore(obj) {
-  return JSON.parse(JSON.stringify(obj));
-}
-
-async function cloudGetPendingUsers() {
-  if (!CLOUD.ready) return readJSON(KEYS.PENDING, []);
-  try {
-    const snap = await CLOUD.api.getDocs(CLOUD.api.collection(CLOUD.db, COLLECTIONS.PENDING));
-    const list = snap.docs.map((d) => d.data());
-    list.sort((a, b) => String(a.requestedAt || '').localeCompare(String(b.requestedAt || '')));
-    return list;
-  } catch (err) {
-    console.error('Erro ao buscar pendentes:', err);
-    return readJSON(KEYS.PENDING, []);
-  }
-}
-
-async function cloudAddPendingUser(user) {
-  const email = normalizeEmail(user.email);
-  const payload = sanitizeForFirestore({ ...user, email });
-
-  if (CLOUD.ready) {
-    await CLOUD.api.setDoc(CLOUD.api.doc(CLOUD.db, COLLECTIONS.PENDING, email), payload);
-  } else {
-    const pending = readJSON(KEYS.PENDING, []);
-    if (!pending.some((u) => normalizeEmail(u.email) === email)) {
-      pending.push(payload);
-      writeJSON(KEYS.PENDING, pending);
-    }
-  }
-}
-
-async function cloudDeletePendingUser(email) {
-  const norm = normalizeEmail(email);
-  if (CLOUD.ready) {
-    await CLOUD.api.deleteDoc(CLOUD.api.doc(CLOUD.db, COLLECTIONS.PENDING, norm));
-  }
-  const updated = readJSON(KEYS.PENDING, []).filter((u) => normalizeEmail(u.email) !== norm);
-  writeJSON(KEYS.PENDING, updated);
-}
-
-async function cloudGetApprovedUsers() {
-  if (!CLOUD.ready) return readJSON(KEYS.APPROVED, []);
-  try {
-    const snap = await CLOUD.api.getDocs(CLOUD.api.collection(CLOUD.db, COLLECTIONS.APPROVED));
-    const list = snap.docs.map((d) => d.data());
-    list.sort((a, b) => String(a.approvedAt || '').localeCompare(String(b.approvedAt || '')));
-    return list;
-  } catch (err) {
-    console.error('Erro ao buscar aprovados:', err);
-    return readJSON(KEYS.APPROVED, []);
-  }
-}
-
-async function cloudSaveApprovedUser(user) {
-  const email = normalizeEmail(user.email);
-  const payload = sanitizeForFirestore({ ...user, email });
-
-  if (CLOUD.ready) {
-    await CLOUD.api.setDoc(CLOUD.api.doc(CLOUD.db, COLLECTIONS.APPROVED, email), payload);
-  } else {
-    const approved = readJSON(KEYS.APPROVED, []);
-    if (!approved.some((u) => normalizeEmail(u.email) === email)) {
-      approved.push(payload);
-      writeJSON(KEYS.APPROVED, approved);
-    }
-  }
-}
-
-async function cloudDeleteApprovedUser(email) {
-  const norm = normalizeEmail(email);
-  if (CLOUD.ready) {
-    await CLOUD.api.deleteDoc(CLOUD.api.doc(CLOUD.db, COLLECTIONS.APPROVED, norm));
-  }
-  const updated = readJSON(KEYS.APPROVED, []).filter((u) => normalizeEmail(u.email) !== norm);
-  writeJSON(KEYS.APPROVED, updated);
-}
-
-async function cloudGetUserResumes(email) {
-  const norm = normalizeEmail(email);
-  if (!CLOUD.ready) {
-    const map = readJSON(KEYS.RESUMES, {});
-    return map[norm] || map[email] || [];
-  }
-  try {
-    const ref = CLOUD.api.doc(CLOUD.db, COLLECTIONS.RESUMES, norm);
-    const snap = await CLOUD.api.getDoc(ref);
-    if (snap.exists()) {
-      const data = snap.data();
-      return Array.isArray(data.items) ? data.items : [];
-    }
-    return [];
-  } catch (err) {
-    console.error('Erro ao carregar currículos da nuvem:', err);
-    const map = readJSON(KEYS.RESUMES, {});
-    return map[norm] || map[email] || [];
-  }
-}
-
-async function cloudSaveUserResumes(email, list) {
-  const norm = normalizeEmail(email);
-  const cleanList = sanitizeForFirestore(list || []);
-
-  // Mantém cópia local de segurança
-  const map = readJSON(KEYS.RESUMES, {});
-  map[norm] = cleanList;
-  writeJSON(KEYS.RESUMES, map);
-
-  if (!CLOUD.ready) return false;
-  try {
-    const ref = CLOUD.api.doc(CLOUD.db, COLLECTIONS.RESUMES, norm);
-    await CLOUD.api.setDoc(ref, {
-      email: norm,
-      items: cleanList,
-      updatedAt: new Date().toISOString()
-    });
-    return true;
-  } catch (err) {
-    console.error('Erro ao salvar currículos na nuvem:', err);
-    return false;
-  }
-}
-
-/* =========================================================
-   MIGRAÇÃO AUTOMÁTICA ÚNICA (PC -> NUVEM)
-   Sobe currículos e contas já salvos no localStorage sem perder nada
-   ========================================================= */
-async function migrateLocalDataToCloudOnce() {
-  if (!CLOUD.ready) return;
-  if (localStorage.getItem(KEYS.CLOUD_MIGRATED) === '1') return;
-
-  try {
-    const localApproved = readJSON(KEYS.APPROVED, []);
-    const localPending = readJSON(KEYS.PENDING, []);
-    const localResumesMap = readJSON(KEYS.RESUMES, {});
-
-    const hasLocalData =
-      localApproved.length > 0 ||
-      localPending.length > 0 ||
-      Object.keys(localResumesMap).length > 0;
-
-    if (!hasLocalData) {
-      localStorage.setItem(KEYS.CLOUD_MIGRATED, '1');
-      return;
-    }
-
-    const [cloudApproved, cloudPending] = await Promise.all([
-      cloudGetApprovedUsers(),
-      cloudGetPendingUsers()
-    ]);
-
-    const approvedEmails = new Set(cloudApproved.map((u) => normalizeEmail(u.email)));
-    const pendingEmails = new Set(cloudPending.map((u) => normalizeEmail(u.email)));
-
-    for (const user of localApproved) {
-      const email = normalizeEmail(user.email);
-      if (!email || isCreatorAdmin(email) || approvedEmails.has(email)) continue;
-      await cloudSaveApprovedUser({
-        fullName: user.fullName || '',
-        email,
-        displayEmail: user.displayEmail || user.email || email,
-        lang: user.lang || 'en',
-        approvedAt: user.approvedAt || new Date().toISOString()
-      });
-      approvedEmails.add(email);
-    }
-
-    for (const user of localPending) {
-      const email = normalizeEmail(user.email);
-      if (!email || isCreatorAdmin(email) || approvedEmails.has(email) || pendingEmails.has(email)) continue;
-      await cloudAddPendingUser({
-        id: user.id || Date.now().toString(),
-        fullName: user.fullName || '',
-        email,
-        displayEmail: user.displayEmail || user.email || email,
-        lang: user.lang || 'en',
-        requestedAt: user.requestedAt || new Date().toISOString()
-      });
-      pendingEmails.add(email);
-    }
-
-    for (const [rawEmail, localList] of Object.entries(localResumesMap)) {
-      if (!Array.isArray(localList) || localList.length === 0) continue;
-      const email = normalizeEmail(rawEmail);
-      if (!email) continue;
-
-      const cloudList = await cloudGetUserResumes(email);
-      const existingIds = new Set(cloudList.map((r) => r.id));
-      const merged = [...cloudList];
-
-      for (const r of localList) {
-        if (!existingIds.has(r.id)) {
-          merged.push(r);
-        }
-      }
-
-      if (merged.length > cloudList.length) {
-        await cloudSaveUserResumes(email, merged);
-      }
-    }
-
-    localStorage.setItem(KEYS.CLOUD_MIGRATED, '1');
-  } catch (err) {
-    console.error('Erro na migração automática para o Firebase:', err);
-  }
 }
 
 /* =========================================================
@@ -441,7 +195,6 @@ const PULSING_HEART_HTML = `<span class="pulsing-heart" aria-label="Amor">
 
 /* =========================================================
    TRADUÇÕES (INGLÊS PADRÃO, PORTUGUÊS E ITALIANO)
-   — Traduz SOMENTE a interface do site, nunca o currículo —
    ========================================================= */
 const TRANSLATIONS = {
   en: {
@@ -471,7 +224,7 @@ const TRANSLATIONS = {
     savedStatus: 'Saved',
     savingStatus: 'Saving...',
     loadingStatus: 'Loading...',
-    syncErrorStatus: 'Saved locally',
+    syncErrorStatus: 'Sync error',
     editTooltip: 'Edit / Lock',
     subtitlePlaceholder: 'e.g., Biological Sciences Student | Web Developer | Paleontologist...',
     phonePlaceholder: 'Phone (e.g., +1 (555) 123-4567)',
@@ -503,19 +256,21 @@ const TRANSLATIONS = {
     currentOpenBtn: 'Current',
     deleteBtn: 'Delete',
     confirmDeleteResume: 'Are you sure you want to delete this resume? Subsequent versions will be automatically renumbered.',
+    maxResumesReached: 'You reached the maximum limit of saved resumes. Please delete an older version before creating a new one.',
     pdfPreviewTitle: 'PDF Preview',
     keepEditingBtn: 'Back & Edit',
     downloadPdfBtn: 'Download PDF',
     generatingPdfText: 'Generating PDF...',
     versionLabel: 'Version',
-    creatorPhotoMissing: 'Add your photos (foto1.jpg, foto2.jpg...) inside the "img" folder.'
+    creatorLoginRequired: 'Sign in with an approved account to view the creator photos.',
+    creatorPhotoMissing: 'Unable to load creator photos right now.'
   },
   pt: {
     loginTitle: 'Criador de Currículos',
     loginSubtitle: 'Faça login para criar ou atualizar seu currículo',
     registerSubtitle: 'Solicite seu cadastro para liberar o acesso',
     fullNameLabel: 'Nome e Sobrenome',
-    fullNamePlaceholder: 'Ex: Bruno Rodrigues',
+    fullNamePlaceholder: 'Ex: João Silva',
     emailLabel: 'E-mail',
     emailPlaceholder: 'voce@exemplo.com',
     loginBtn: 'Entrar',
@@ -537,7 +292,7 @@ const TRANSLATIONS = {
     savedStatus: 'Salvo',
     savingStatus: 'Salvando...',
     loadingStatus: 'Carregando...',
-    syncErrorStatus: 'Salvo localmente',
+    syncErrorStatus: 'Erro ao salvar',
     editTooltip: 'Editar / Concluir',
     subtitlePlaceholder: 'Ex: Estudante de Ciências Biológicas | Desenvolvedor Web | Paleontólogo...',
     phonePlaceholder: 'Telefone (Ex: +55 (12) 99999-9999)',
@@ -569,19 +324,21 @@ const TRANSLATIONS = {
     currentOpenBtn: 'Atual',
     deleteBtn: 'Excluir',
     confirmDeleteResume: 'Tem certeza que deseja excluir este currículo? As versões seguintes serão renumeradas automaticamente.',
+    maxResumesReached: 'Você atingiu o limite máximo de currículos salvos. Exclua uma versão antiga antes de criar outra.',
     pdfPreviewTitle: 'Pré-visualização do PDF',
     keepEditingBtn: 'Voltar e Editar',
     downloadPdfBtn: 'Baixar PDF',
     generatingPdfText: 'Gerando PDF...',
     versionLabel: 'Versão',
-    creatorPhotoMissing: 'Coloque suas fotos (foto1.jpg, foto2.jpg...) dentro da pasta "img".'
+    creatorLoginRequired: 'Faça login com uma conta aprovada para ver as fotos do criador.',
+    creatorPhotoMissing: 'Não foi possível carregar as fotos agora.'
   },
   it: {
     loginTitle: 'Creatore di Curriculum',
     loginSubtitle: 'Accedi per creare o aggiornare il tuo curriculum',
     registerSubtitle: 'Richiedi la registrazione per iniziare',
     fullNameLabel: 'Nome e Cognome',
-    fullNamePlaceholder: 'Es: Letícia Vidotto',
+    fullNamePlaceholder: 'Es: Giulia Rossi',
     emailLabel: 'Email',
     emailPlaceholder: 'nomecognome@esempio.com',
     loginBtn: 'Accedi',
@@ -603,7 +360,7 @@ const TRANSLATIONS = {
     savedStatus: 'Salvato',
     savingStatus: 'Salvataggio...',
     loadingStatus: 'Caricamento...',
-    syncErrorStatus: 'Salvato localmente',
+    syncErrorStatus: 'Errore di salvataggio',
     editTooltip: 'Modifica / Blocca',
     subtitlePlaceholder: 'Es: Studente di Scienze Biologiche | Sviluppatore Web | Paleontologo...',
     phonePlaceholder: 'Telefono (Es: +39 333 123 4567)',
@@ -635,94 +392,16 @@ const TRANSLATIONS = {
     currentOpenBtn: 'Attuale',
     deleteBtn: 'Elimina',
     confirmDeleteResume: 'Sei sicuro di voler eliminare questo curriculum? Le versioni successive verranno rinumerate automaticamente.',
+    maxResumesReached: 'Hai raggiunto il limite massimo di curriculum salvati. Elimina una versione precedente prima di crearne una nuova.',
     pdfPreviewTitle: 'Anteprima PDF',
     keepEditingBtn: 'Torna a Modificare',
     downloadPdfBtn: 'Scarica PDF',
     generatingPdfText: 'Generazione PDF...',
     versionLabel: 'Versione',
-    creatorPhotoMissing: 'Aggiungi le tue foto (foto1.jpg, foto2.jpg...) nella cartella "img".'
+    creatorLoginRequired: 'Accedi con un account approvato per visualizzare le foto.',
+    creatorPhotoMissing: 'Impossibile caricare le foto in questo momento.'
   }
 };
-
-/* =========================================================
-   TEMPLATES DE E-MAIL POR IDIOMA (EN, PT, IT)
-   ========================================================= */
-function buildDecisionEmail(user, accepted) {
-  const lang = user.lang && TRANSLATIONS[user.lang] ? user.lang : 'en';
-  const name = user.fullName;
-  const adminEmail = CONFIG.ADMIN_EMAIL;
-
-  const templates = {
-    en: {
-      accepted: {
-        subject: 'Registration Approved! Your access to B64 & L64 is now active',
-        message:
-          `Hello, ${name}!\n\n` +
-          `Great news: your registration has been approved by B64 & L64!\n` +
-          `You can now access the website using your name and email to create, update, and download your resumes whenever you need.\n\n` +
-          `Welcome aboard!\n` +
-          `B64 & L64`
-      },
-      rejected: {
-        subject: 'Update on your B64 & L64 access request',
-        message:
-          `Hello, ${name}.\n\n` +
-          `Thank you very much for your interest in joining our resume platform.\n` +
-          `At this moment, your login request was declined and access could not be granted.\n\n` +
-          `Please don't be discouraged! If you are truly interested and would like to appeal this decision, feel completely free to send me an email telling me a little bit about yourself and why I should approve your registration. I will read your message with great care and attention to decide whether to reconsider!\n\n` +
-          `My contact email: ${adminEmail}\n\n` +
-          `Warm regards,\n` +
-          `B64 & L64`
-      }
-    },
-    pt: {
-      accepted: {
-        subject: 'Cadastro Aceito! Seu acesso ao B64 & L64 foi liberado',
-        message:
-          `Olá, ${name}!\n\n` +
-          `Temos uma ótima notícia: o seu cadastro foi aceito por B64 & L64!\n` +
-          `Você já pode acessar o site usando o seu nome e e-mail para criar, atualizar e baixar seus currículos sempre que precisar.\n\n` +
-          `Seja muito bem-vindo(a)!\n` +
-          `B64 & L64`
-      },
-      rejected: {
-        subject: 'Sobre sua solicitação de acesso ao B64 & L64',
-        message:
-          `Olá, ${name}.\n\n` +
-          `Agradecemos muito o seu interesse em fazer parte da nossa plataforma de currículos.\n` +
-          `No momento, o seu login foi recusado e o acesso não pôde ser liberado.\n\n` +
-          `Mas não desanime! Se você realmente tiver interesse e quiser recorrer dessa decisão, fique totalmente à vontade para me mandar um e-mail contando um pouquinho sobre você e explicando por que eu deveria aceitar o seu cadastro. Vou ler sua mensagem com muita atenção e carinho para decidir se volto atrás!\n\n` +
-          `Meu e-mail para contato: ${adminEmail}\n\n` +
-          `Um grande abraço,\n` +
-          `B64 & L64`
-      }
-    },
-    it: {
-      accepted: {
-        subject: 'Registrazione Approvata! Il tuo accesso a B64 & L64 è ora attivo',
-        message:
-          `Ciao, ${name}!\n\n` +
-          `Abbiamo un’ottima notizia: la tua registrazione è stata approvata da B64 & L64!\n` +
-          `Ora puoi accedere al sito utilizzando il tuo nome e la tua email per creare, aggiornare e scaricare i tuoi curriculum ogni volta che vuoi.\n\n` +
-          `Benvenuto/a a bordo!\n` +
-          `B64 & L64`
-      },
-      rejected: {
-        subject: 'Aggiornamento sulla tua richiesta di accesso a B64 & L64',
-        message:
-          `Ciao, ${name}.\n\n` +
-          `Ti ringraziamo molto per l’interesse dimostrato verso la nostra piattaforma di curriculum.\n` +
-          `Al momento, la tua richiesta di accesso è stata rifiutata e non è stato possibile abilitare il tuo account.\n\n` +
-          `Ma non scoraggiarti! Se sei davvero interessato/a e desideri fare ricorso contro questa decisione, sentiti completamente libero/a di inviarmi un’email raccontandomi un po’ di te e spiegandomi perché dovrei accettare la tua registrazione. Leggerò il tuo messaggio con grande attenzione e piacere per valutare se tornare indietro sulla mia decisione!\n\n` +
-          `La mia email di contatto: ${adminEmail}\n\n` +
-          `Un caro saluto,\n` +
-          `B64 & L64`
-      }
-    }
-  };
-
-  return accepted ? templates[lang].accepted : templates[lang].rejected;
-}
 
 /* =========================================================
    FORMATAÇÃO AUTOMÁTICA DE TELEFONE POR PAÍS (EN, PT, IT)
@@ -773,7 +452,7 @@ function formatPhoneByLang(rawValue, lang) {
 }
 
 /* =========================================================
-   UTILITÁRIOS DE FORMATAÇÃO RICA (TAMANHO DE FONTE E HTML)
+   UTILITÁRIOS DE FORMATAÇÃO RICA E QUEBRA DE PDF
    ========================================================= */
 function getNextFontSize(currentSize, direction) {
   const rounded = Math.round(Number(currentSize) || 14);
@@ -894,10 +573,6 @@ function getBalloonDisplayHtml(balloon) {
   return plainTextToRichHtml(balloon ? balloon.content : '');
 }
 
-/* =========================================================
-   QUEBRA DE HTML RICO EM LINHAS INDIVIDUAIS PARA PDF
-   (Garante que nenhuma linha seja cortada ao meio entre páginas)
-   ========================================================= */
 function splitRichHtmlIntoLines(safeHtml) {
   const root = document.createElement('div');
   root.innerHTML = sanitizeRichHtml(safeHtml);
@@ -958,9 +633,7 @@ function splitRichHtmlIntoLines(safeHtml) {
     }
 
     if (BLOCK_TAGS.has(tag)) {
-      if (hasInlineInCurrentLine) {
-        flushLine();
-      }
+      if (hasInlineInCurrentLine) flushLine();
       if (node.childNodes.length === 0 || isOnlyBreak(node)) {
         lines.push('');
         return;
@@ -979,9 +652,7 @@ function splitRichHtmlIntoLines(safeHtml) {
       for (let i = 0; i < endIndex; i++) {
         walk(children[i], stack);
       }
-      if (hasInlineInCurrentLine) {
-        flushLine();
-      }
+      if (hasInlineInCurrentLine) flushLine();
       return;
     }
 
@@ -995,11 +666,8 @@ function splitRichHtmlIntoLines(safeHtml) {
   }
 
   Array.from(root.childNodes).forEach((child) => walk(child, []));
-  if (hasInlineInCurrentLine) {
-    flushLine();
-  }
+  if (hasInlineInCurrentLine) flushLine();
 
-  // Remove linhas vazias extras no início e no fim do balão
   while (lines.length > 0 && getPlainTextFromHtml(lines[0]).trim() === '') {
     lines.shift();
   }
@@ -1011,19 +679,10 @@ function splitRichHtmlIntoLines(safeHtml) {
 }
 
 /* =========================================================
-   UTILITÁRIOS GERAIS, ADMINS PRÉ-CADASTRADOS E IDIOMA
+   UTILITÁRIOS GERAIS E IDIOMA
    ========================================================= */
 function normalizeEmail(email) {
   return String(email || '').trim().toLowerCase();
-}
-
-function findCreatorAdmin(email) {
-  const target = normalizeEmail(email);
-  return CONFIG.CREATOR_ADMINS.find((admin) => normalizeEmail(admin.email) === target) || null;
-}
-
-function isCreatorAdmin(email) {
-  return Boolean(findCreatorAdmin(email));
 }
 
 function isTouchOrTabletDevice() {
@@ -1108,8 +767,24 @@ function autoResizeTextarea(el) {
   el.style.height = el.scrollHeight + 'px';
 }
 
+function formatBytes(bytes) {
+  const b = Number(bytes) || 0;
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /* =========================================================
-   BOTÃO "CONHEÇA O BELO CRIADOR DESTE SITE" (SLIDESHOW 2s)
+   BOTÃO "CONHEÇA O BELO CRIADOR DESTE SITE" (FOTOS PROTEGIDAS)
    ========================================================= */
 function initCreatorModal() {
   const btn = document.getElementById('creator-btn');
@@ -1124,33 +799,55 @@ function initCreatorModal() {
   let slideTimer = null;
   let currentIndex = 0;
   let showingA = true;
+  const photoBlobCache = {};
 
-  function showPhoto(index) {
-    const photos = CONFIG.CREATOR_PHOTOS;
-    if (!photos || photos.length === 0) {
-      fallback.textContent = t('creatorPhotoMissing');
+  function getAuthTokenForPhotos() {
+    const adminToken = sessionStorage.getItem(KEYS.ADMIN_SESSION);
+    if (adminToken) return adminToken;
+    const currentUser = readJSON(KEYS.CURRENT_USER, null);
+    return currentUser && currentUser.token ? currentUser.token : null;
+  }
+
+  function getPhotoCount() {
+    const currentUser = readJSON(KEYS.CURRENT_USER, null);
+    return (currentUser && Number(currentUser.creatorPhotosCount)) || 7;
+  }
+
+  async function showPhoto(index) {
+    const token = getAuthTokenForPhotos();
+    if (!token) {
+      fallback.textContent = t('creatorLoginRequired');
       fallback.classList.remove('hidden');
       imgA.classList.remove('active');
       imgB.classList.remove('active');
       return;
     }
 
-    const src = photos[index % photos.length];
-    const incoming = showingA ? imgB : imgA;
-    const outgoing = showingA ? imgA : imgB;
+    const total = getPhotoCount();
+    const safeIdx = index % total;
 
-    incoming.onerror = () => {
+    try {
+      if (!photoBlobCache[safeIdx]) {
+        photoBlobCache[safeIdx] = await fetchPrivateImageBlobUrl(
+          `action=creator_photo&i=${safeIdx}`,
+          token
+        );
+      }
+
+      const incoming = showingA ? imgB : imgA;
+      const outgoing = showingA ? imgA : imgB;
+
+      fallback.classList.add('hidden');
+      incoming.src = photoBlobCache[safeIdx];
+      incoming.classList.add('active');
+      outgoing.classList.remove('active');
+      showingA = !showingA;
+    } catch {
       fallback.textContent = t('creatorPhotoMissing');
       fallback.classList.remove('hidden');
-    };
-    incoming.onload = () => {
-      fallback.classList.add('hidden');
-    };
-
-    incoming.src = src;
-    incoming.classList.add('active');
-    outgoing.classList.remove('active');
-    showingA = !showingA;
+      imgA.classList.remove('active');
+      imgB.classList.remove('active');
+    }
   }
 
   function openSlideshow() {
@@ -1160,9 +857,9 @@ function initCreatorModal() {
     showPhoto(0);
 
     clearInterval(slideTimer);
-    if (CONFIG.CREATOR_PHOTOS.length > 1) {
+    if (getAuthTokenForPhotos() && getPhotoCount() > 1) {
       slideTimer = setInterval(() => {
-        currentIndex = (currentIndex + 1) % CONFIG.CREATOR_PHOTOS.length;
+        currentIndex = (currentIndex + 1) % getPhotoCount();
         showPhoto(currentIndex);
       }, 2000);
     }
@@ -1222,39 +919,26 @@ function initLoginPage() {
     e.preventDefault();
     const fullName = document.getElementById('reg-name').value.trim();
     const rawEmail = document.getElementById('reg-email').value.trim();
-    const email = normalizeEmail(rawEmail);
     const submitBtn = registerForm.querySelector('button[type="submit"]');
 
-    if (!fullName || !email) return;
+    if (!fullName || !rawEmail) return;
 
     if (submitBtn) submitBtn.disabled = true;
     try {
-      const [approved, pending] = await Promise.all([
-        cloudGetApprovedUsers(),
-        cloudGetPendingUsers()
-      ]);
-
-      if (isCreatorAdmin(email) || approved.some((u) => normalizeEmail(u.email) === email)) {
-        showMessage(t('alreadyApprovedMsg'), 'info');
-        return;
-      }
-
-      if (pending.some((u) => normalizeEmail(u.email) === email)) {
-        showMessage(t('alreadyPendingMsg'), 'info');
-        return;
-      }
-
-      await cloudAddPendingUser({
-        id: Date.now().toString(),
+      const result = await apiRequest('register', {
         fullName,
-        email,
-        displayEmail: rawEmail,
-        lang: getLang(),
-        requestedAt: new Date().toISOString()
+        email: rawEmail,
+        lang: getLang()
       });
 
-      registerForm.reset();
-      showMessage(t('sentToB64'), 'success');
+      if (result.status === 'already_approved') {
+        showMessage(t('alreadyApprovedMsg'), 'info');
+      } else if (result.status === 'already_pending') {
+        showMessage(t('alreadyPendingMsg'), 'info');
+      } else {
+        registerForm.reset();
+        showMessage(t('sentToB64'), 'success');
+      }
     } catch (err) {
       console.error('Erro ao solicitar cadastro:', err);
       showMessage('Erro ao conectar com o servidor. Tente novamente.', 'error');
@@ -1267,40 +951,28 @@ function initLoginPage() {
     e.preventDefault();
     const fullName = document.getElementById('login-name').value.trim();
     const rawEmail = document.getElementById('login-email').value.trim();
-    const email = normalizeEmail(rawEmail);
     const submitBtn = loginForm.querySelector('button[type="submit"]');
 
-    const creatorAdmin = findCreatorAdmin(email);
-    if (creatorAdmin) {
-      writeJSON(KEYS.CURRENT_USER, {
-        fullName: fullName || creatorAdmin.fullName,
-        email: normalizeEmail(creatorAdmin.email),
-        displayEmail: creatorAdmin.email
-      });
-      window.location.href = 'index.html';
-      return;
-    }
+    if (!rawEmail) return;
 
     if (submitBtn) submitBtn.disabled = true;
     try {
-      const [approved, pending] = await Promise.all([
-        cloudGetApprovedUsers(),
-        cloudGetPendingUsers()
-      ]);
+      const result = await apiRequest('login', {
+        fullName,
+        email: rawEmail
+      });
 
-      const matchedUser = approved.find((u) => normalizeEmail(u.email) === email);
-
-      if (matchedUser) {
+      if (result.status === 'ok' && result.user && result.token) {
         writeJSON(KEYS.CURRENT_USER, {
-          fullName: fullName || matchedUser.fullName,
-          email: normalizeEmail(matchedUser.email),
-          displayEmail: matchedUser.displayEmail || rawEmail || matchedUser.email
+          ...result.user,
+          token: result.token,
+          creatorPhotosCount: result.creatorPhotosCount || 7
         });
         window.location.href = 'index.html';
         return;
       }
 
-      if (pending.some((u) => normalizeEmail(u.email) === email)) {
+      if (result.status === 'pending') {
         showMessage(t('loginPendingMsg'), 'info');
         return;
       }
@@ -1319,6 +991,8 @@ function initLoginPage() {
    PÁGINA 3: PAINEL RESTRITO DE PERMISSÕES (permissoes.html)
    ========================================================= */
 function initAdminPage() {
+  injectRichEditorStyles();
+
   const gate = document.getElementById('admin-gate');
   const panel = document.getElementById('admin-panel');
   const gateForm = document.getElementById('admin-login-form');
@@ -1340,43 +1014,55 @@ function initAdminPage() {
   const secretFullscreenFallback = document.getElementById('secret-fullscreen-fallback');
 
   const loggedUser = readJSON(KEYS.CURRENT_USER, null);
-  if (gateBackEditor && loggedUser && loggedUser.email) {
+  if (gateBackEditor && loggedUser && loggedUser.token) {
     gateBackEditor.classList.remove('hidden');
   }
 
-  let unsubPending = null;
-  let unsubApproved = null;
+  let pollTimer = null;
+  let secretIconBlobUrl = null;
+  let secretImageBlobUrl = null;
 
-  function stopRealtimeListeners() {
-    if (typeof unsubPending === 'function') {
-      unsubPending();
-      unsubPending = null;
+  function getAdminToken() {
+    return sessionStorage.getItem(KEYS.ADMIN_SESSION) || '';
+  }
+
+  function clearSecretBlobs() {
+    if (secretIconBlobUrl) {
+      URL.revokeObjectURL(secretIconBlobUrl);
+      secretIconBlobUrl = null;
     }
-    if (typeof unsubApproved === 'function') {
-      unsubApproved();
-      unsubApproved = null;
+    if (secretImageBlobUrl) {
+      URL.revokeObjectURL(secretImageBlobUrl);
+      secretImageBlobUrl = null;
+    }
+    if (secretBtnIcon) {
+      secretBtnIcon.removeAttribute('src');
+      secretBtnIcon.classList.add('hidden');
+    }
+    if (secretBtnFallback) secretBtnFallback.classList.remove('hidden');
+    if (secretFullscreenImg) {
+      secretFullscreenImg.removeAttribute('src');
+      secretFullscreenImg.classList.add('hidden');
     }
   }
 
-  function startRealtimeListeners() {
-    stopRealtimeListeners();
-    if (!CLOUD.ready) return;
-    try {
-      unsubPending = CLOUD.api.onSnapshot(
-        CLOUD.api.collection(CLOUD.db, COLLECTIONS.PENDING),
-        () => renderTables()
-      );
-      unsubApproved = CLOUD.api.onSnapshot(
-        CLOUD.api.collection(CLOUD.db, COLLECTIONS.APPROVED),
-        () => renderTables()
-      );
-    } catch (err) {
-      console.error('Erro ao iniciar tempo real no painel:', err);
-    }
+  function stopPolling() {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+
+  function startPolling() {
+    stopPolling();
+    pollTimer = setInterval(() => {
+      if (!document.hidden && getAdminToken()) {
+        renderTables();
+      }
+    }, 15000);
   }
 
   function lockPanel() {
-    stopRealtimeListeners();
+    stopPolling();
+    clearSecretBlobs();
     sessionStorage.removeItem(KEYS.ADMIN_SESSION);
     panel.classList.add('hidden');
     gate.classList.remove('hidden');
@@ -1387,49 +1073,61 @@ function initAdminPage() {
     if (approvedBody) approvedBody.innerHTML = '';
   }
 
-  function unlockPanel() {
-    sessionStorage.setItem(KEYS.ADMIN_SESSION, '1');
-    gate.classList.add('hidden');
-    panel.classList.remove('hidden');
-    renderTables();
-    startRealtimeListeners();
+  async function loadSecretIcon() {
+    const token = getAdminToken();
+    if (!secretBtnIcon || !token) return;
+    try {
+      if (!secretIconBlobUrl) {
+        secretIconBlobUrl = await fetchPrivateImageBlobUrl('action=admin_asset&file=icon', token);
+      }
+      secretBtnIcon.src = secretIconBlobUrl;
+      secretBtnIcon.classList.remove('hidden');
+      if (secretBtnFallback) secretBtnFallback.classList.add('hidden');
+    } catch {
+      secretBtnIcon.classList.add('hidden');
+      if (secretBtnFallback) secretBtnFallback.classList.remove('hidden');
+    }
   }
 
-  function syncAdminState() {
-    if (sessionStorage.getItem(KEYS.ADMIN_SESSION) === '1') {
+  async function unlockPanel(token) {
+    sessionStorage.setItem(KEYS.ADMIN_SESSION, token);
+    gate.classList.add('hidden');
+    panel.classList.remove('hidden');
+    await Promise.all([renderTables(), loadSecretIcon()]);
+    startPolling();
+  }
+
+  async function syncAdminState() {
+    const token = getAdminToken();
+    if (token) {
       gate.classList.add('hidden');
       panel.classList.remove('hidden');
-      renderTables();
-      if (!unsubPending && !unsubApproved) startRealtimeListeners();
+      await renderTables();
+      if (getAdminToken()) {
+        loadSecretIcon();
+        if (!pollTimer) startPolling();
+      }
     } else {
       lockPanel();
     }
   }
 
-  if (secretBtnIcon) {
-    secretBtnIcon.onerror = () => {
-      secretBtnIcon.classList.add('hidden');
-      secretBtnFallback.classList.remove('hidden');
-    };
-    secretBtnIcon.onload = () => {
-      secretBtnIcon.classList.remove('hidden');
-      secretBtnFallback.classList.add('hidden');
-    };
-    secretBtnIcon.src = CONFIG.ADMIN_SECRET_ICON;
-  }
-
   if (secretBtn && secretModal) {
-    secretBtn.addEventListener('click', () => {
-      secretFullscreenImg.onerror = () => {
-        secretFullscreenImg.classList.add('hidden');
-        secretFullscreenFallback.classList.remove('hidden');
-      };
-      secretFullscreenImg.onload = () => {
+    secretBtn.addEventListener('click', async () => {
+      const token = getAdminToken();
+      if (!token) return;
+      secretModal.classList.remove('hidden');
+      try {
+        if (!secretImageBlobUrl) {
+          secretImageBlobUrl = await fetchPrivateImageBlobUrl('action=admin_asset&file=image', token);
+        }
+        secretFullscreenImg.src = secretImageBlobUrl;
         secretFullscreenImg.classList.remove('hidden');
         secretFullscreenFallback.classList.add('hidden');
-      };
-      secretFullscreenImg.src = CONFIG.ADMIN_SECRET_IMAGE;
-      secretModal.classList.remove('hidden');
+      } catch {
+        secretFullscreenImg.classList.add('hidden');
+        secretFullscreenFallback.classList.remove('hidden');
+      }
     });
 
     closeSecretModal.addEventListener('click', () => {
@@ -1443,10 +1141,6 @@ function initAdminPage() {
     });
   }
 
-  if (CONFIG.EMAILJS.enabled && window.emailjs) {
-    emailjs.init({ publicKey: CONFIG.EMAILJS.publicKey });
-  }
-
   function showToast(text, type = 'success') {
     toast.textContent = text;
     toast.className = `alert ${type}`;
@@ -1455,16 +1149,26 @@ function initAdminPage() {
     }, 6000);
   }
 
-  gateForm.addEventListener('submit', (e) => {
+  gateForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const pass = passInput.value;
-    if (pass === CONFIG.ADMIN_PASSWORD) {
-      gateMsg.className = 'alert hidden';
-      passInput.value = '';
-      unlockPanel();
-    } else {
-      gateMsg.textContent = 'Senha incorreta. Acesso negado.';
+    const submitBtn = gateForm.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      const result = await apiRequest('admin_login', { password: pass });
+      if (result.ok && result.token) {
+        gateMsg.className = 'alert hidden';
+        passInput.value = '';
+        await unlockPanel(result.token);
+      }
+    } catch (err) {
+      gateMsg.textContent = err.status === 401
+        ? 'Senha incorreta. Acesso negado.'
+        : 'Erro ao validar acesso no servidor.';
       gateMsg.className = 'alert error';
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
 
@@ -1472,29 +1176,15 @@ function initAdminPage() {
     lockPanel();
   });
 
-  async function sendDecisionEmail(user, accepted) {
-    const langCode = (user.lang || 'en').toUpperCase();
-    const { subject, message } = buildDecisionEmail(user, accepted);
-
-    if (CONFIG.EMAILJS.enabled && window.emailjs) {
-      try {
-        await emailjs.send(CONFIG.EMAILJS.serviceId, CONFIG.EMAILJS.templateId, {
-          to_name: user.fullName,
-          to_email: user.email,
-          subject,
-          message
-        });
-        showToast(`E-mail em ${langCode} enviado automaticamente para ${user.email}!`, 'success');
-        return;
-      } catch (err) {
-        console.error('Erro no EmailJS:', err);
-      }
-    }
-
-    const mailtoUrl = `mailto:${encodeURIComponent(user.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`;
+  function openDecisionEmail(emailData) {
+    if (!emailData || !emailData.email) return;
+    const mailtoUrl =
+      `mailto:${encodeURIComponent(emailData.email)}` +
+      `?subject=${encodeURIComponent(emailData.subject)}` +
+      `&body=${encodeURIComponent(emailData.message)}`;
     window.open(mailtoUrl, '_blank');
     showToast(
-      `Decisão salva na nuvem! E-mail preparado em ${langCode} para ${user.email}.`,
+      `Decisão salva! E-mail preparado em ${emailData.langCode} para ${emailData.email}.`,
       'info'
     );
   }
@@ -1504,29 +1194,54 @@ function initAdminPage() {
     return `<span class="user-lang-badge">${FLAG_SVGS[safeLang]}${safeLang.toUpperCase()}</span>`;
   }
 
+  function renderUsageMeta(count, bytes, maxResumes, maxBytes) {
+    const ratio = maxResumes > 0 ? count / maxResumes : 0;
+    const sizeRatio = maxBytes > 0 ? bytes / maxBytes : 0;
+    const levelClass = ratio >= 0.9 || sizeRatio >= 0.85
+      ? 'danger'
+      : ratio >= 0.65 || sizeRatio >= 0.6
+        ? 'warning'
+        : '';
+    return `<div class="admin-usage-meta ${levelClass}">${count}/${maxResumes} currículos • ${formatBytes(bytes)}</div>`;
+  }
+
   async function renderTables() {
-    if (sessionStorage.getItem(KEYS.ADMIN_SESSION) !== '1') return;
+    const token = getAdminToken();
+    if (!token) return;
+
+    let data;
+    try {
+      data = await apiRequest('admin_list', {}, token);
+    } catch (err) {
+      if (err.status === 401) {
+        lockPanel();
+      } else {
+        console.error('Erro ao carregar painel:', err);
+      }
+      return;
+    }
+
+    const maxResumes = data.maxResumes || 20;
+    const maxBytes = data.maxBytes || 500 * 1024;
 
     if (creatorsBody) {
       creatorsBody.innerHTML = '';
-      CONFIG.CREATOR_ADMINS.forEach((admin) => {
+      (data.creators || []).forEach((admin) => {
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td><strong>${escapeHtml(admin.fullName)}</strong>${PULSING_HEART_HTML}</td>
-          <td>${escapeHtml(admin.email)}</td>
+          <td>
+            ${escapeHtml(admin.email)}
+            ${renderUsageMeta(admin.resumeCount || 0, admin.resumeBytes || 0, maxResumes, maxBytes)}
+          </td>
           <td><span class="permanent-badge">Acesso Permanente</span></td>
         `;
         creatorsBody.appendChild(tr);
       });
     }
 
-    const [rawPending, rawApproved] = await Promise.all([
-      cloudGetPendingUsers(),
-      cloudGetApprovedUsers()
-    ]);
-
-    const pending = rawPending.filter((u) => !isCreatorAdmin(u.email));
-    const approved = rawApproved.filter((u) => !isCreatorAdmin(u.email));
+    const pending = data.pending || [];
+    const approved = data.approved || [];
 
     pendingBody.innerHTML = '';
     if (pending.length === 0) {
@@ -1546,22 +1261,25 @@ function initAdminPage() {
         `;
 
         tr.querySelector('.btn-accept').addEventListener('click', async () => {
-          await cloudSaveApprovedUser({
-            fullName: user.fullName,
-            email: normalizeEmail(user.email),
-            displayEmail: user.displayEmail || user.email,
-            lang: user.lang || 'en',
-            approvedAt: new Date().toISOString()
-          });
-          await cloudDeletePendingUser(user.email);
-          await renderTables();
-          sendDecisionEmail(user, true);
+          try {
+            const resp = await apiRequest('admin_approve', { email: user.email }, getAdminToken());
+            await renderTables();
+            openDecisionEmail(resp.emailData);
+          } catch (err) {
+            if (err.status === 401) lockPanel();
+            else showToast('Erro ao aprovar usuário.', 'error');
+          }
         });
 
         tr.querySelector('.btn-reject').addEventListener('click', async () => {
-          await cloudDeletePendingUser(user.email);
-          await renderTables();
-          sendDecisionEmail(user, false);
+          try {
+            const resp = await apiRequest('admin_reject', { email: user.email }, getAdminToken());
+            await renderTables();
+            openDecisionEmail(resp.emailData);
+          } catch (err) {
+            if (err.status === 401) lockPanel();
+            else showToast('Erro ao recusar usuário.', 'error');
+          }
         });
 
         pendingBody.appendChild(tr);
@@ -1576,15 +1294,23 @@ function initAdminPage() {
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td>${escapeHtml(user.fullName)}${renderLangBadge(user.lang)}</td>
-          <td>${escapeHtml(user.displayEmail || user.email)}</td>
+          <td>
+            ${escapeHtml(user.displayEmail || user.email)}
+            ${renderUsageMeta(user.resumeCount || 0, user.resumeBytes || 0, maxResumes, maxBytes)}
+          </td>
           <td>
             <button type="button" class="btn-reject">Remover acesso</button>
           </td>
         `;
         tr.querySelector('.btn-reject').addEventListener('click', async () => {
-          await cloudDeleteApprovedUser(user.email);
-          await renderTables();
-          showToast(`Acesso de ${user.fullName} removido.`, 'info');
+          try {
+            await apiRequest('admin_remove', { email: user.email }, getAdminToken());
+            await renderTables();
+            showToast(`Acesso de ${user.fullName} removido.`, 'info');
+          } catch (err) {
+            if (err.status === 401) lockPanel();
+            else showToast('Erro ao remover acesso.', 'error');
+          }
         });
         approvedBody.appendChild(tr);
       });
@@ -1606,21 +1332,23 @@ async function initBuilderPage() {
   injectRichEditorStyles();
 
   const currentUser = readJSON(KEYS.CURRENT_USER, null);
-  if (!currentUser || !currentUser.email) {
+  if (!currentUser || !currentUser.email || !currentUser.token) {
+    localStorage.removeItem(KEYS.CURRENT_USER);
     window.location.href = 'login.html';
     return;
   }
 
-  const userEmail = normalizeEmail(currentUser.email);
-
   const headerAdminBtn = document.getElementById('header-admin-btn');
-  if (headerAdminBtn && isCreatorAdmin(userEmail)) {
+  if (headerAdminBtn && currentUser.isAdmin) {
     headerAdminBtn.classList.remove('hidden');
   }
 
+  function forceRelogin() {
+    localStorage.removeItem(KEYS.CURRENT_USER);
+    window.location.href = 'login.html';
+  }
+
   function getDefaultDisplayEmail() {
-    const creatorAdmin = findCreatorAdmin(userEmail);
-    if (creatorAdmin) return creatorAdmin.email;
     return currentUser.displayEmail || currentUser.email;
   }
 
@@ -1640,7 +1368,6 @@ async function initBuilderPage() {
   const logoutBtn = document.getElementById('logout-btn');
   const openResumesBtn = document.getElementById('open-resumes-btn');
 
-  // Modais
   const choiceModal = document.getElementById('choice-modal');
   const closeChoiceBtn = document.getElementById('close-choice-modal');
   const choiceStepMain = document.getElementById('choice-step-main');
@@ -1663,12 +1390,12 @@ async function initBuilderPage() {
   const closePdfModalBtn = document.getElementById('close-pdf-modal');
 
   let userResumesCache = [];
+  let maxResumesAllowed = 20;
   let activeResumeId = null;
   let isStartupChoice = false;
   let lastGeneratedPdfBlobUrl = null;
   let saveTimer = null;
 
-  // Monitor global de seleção (funciona no desktop, celular, tablet e seleções que passem da borda)
   document.addEventListener('selectionchange', () => {
     balloonsContainer.querySelectorAll('.balloon-wrapper').forEach((wrapper) => {
       if (typeof wrapper._onSelectionChange === 'function') {
@@ -1682,8 +1409,17 @@ async function initBuilderPage() {
   }
 
   async function refreshUserResumesFromCloud() {
-    userResumesCache = await cloudGetUserResumes(userEmail);
-    return userResumesCache;
+    try {
+      const data = await apiRequest('get_resumes', {}, currentUser.token);
+      userResumesCache = Array.isArray(data.items) ? data.items : [];
+      if (data.maxResumes) maxResumesAllowed = data.maxResumes;
+      return userResumesCache;
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        forceRelogin();
+      }
+      throw err;
+    }
   }
 
   async function renumberAndSaveUserResumes(list) {
@@ -1697,10 +1433,22 @@ async function initBuilderPage() {
       };
     });
 
-    userResumesCache = updated;
-    const synced = await cloudSaveUserResumes(userEmail, updated);
-    saveStatus.textContent = synced ? t('savedStatus') : t('syncErrorStatus');
-    return updated;
+    try {
+      await apiRequest('save_resumes', { items: updated }, currentUser.token);
+      userResumesCache = updated;
+      saveStatus.textContent = t('savedStatus');
+      return updated;
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        forceRelogin();
+        return null;
+      }
+      if (err.code === 'MAX_RESUMES' || err.code === 'MAX_SIZE') {
+        alert(err.message || t('maxResumesReached'));
+      }
+      saveStatus.textContent = t('syncErrorStatus');
+      return null;
+    }
   }
 
   function getActiveResume() {
@@ -1717,6 +1465,11 @@ async function initBuilderPage() {
   }
 
   async function createNewResume() {
+    if (getUserResumes().length >= maxResumesAllowed) {
+      alert(t('maxResumesReached'));
+      return null;
+    }
+
     saveStatus.textContent = t('savingStatus');
     const list = [...getUserResumes()];
     const newResume = {
@@ -1738,6 +1491,8 @@ async function initBuilderPage() {
     };
     list.push(newResume);
     const renumbered = await renumberAndSaveUserResumes(list);
+    if (!renumbered) return null;
+
     const created = renumbered[renumbered.length - 1];
     isStartupChoice = false;
     loadResumeIntoEditor(created.id);
@@ -1745,6 +1500,11 @@ async function initBuilderPage() {
   }
 
   async function createVersionFromResume(sourceId) {
+    if (getUserResumes().length >= maxResumesAllowed) {
+      alert(t('maxResumesReached'));
+      return null;
+    }
+
     saveStatus.textContent = t('savingStatus');
     const list = [...getUserResumes()];
     const source = list.find((r) => r.id === sourceId);
@@ -1768,6 +1528,8 @@ async function initBuilderPage() {
 
     list.push(cloned);
     const renumbered = await renumberAndSaveUserResumes(list);
+    if (!renumbered) return null;
+
     const created = renumbered[renumbered.length - 1];
     isStartupChoice = false;
     loadResumeIntoEditor(created.id);
@@ -1809,6 +1571,8 @@ async function initBuilderPage() {
     };
 
     const updated = await renumberAndSaveUserResumes(list);
+    if (!updated) return;
+
     const current = updated.find((r) => r.id === activeResumeId);
     if (current) {
       fileBadge.textContent = `${current.fileName}.pdf`;
@@ -2044,10 +1808,7 @@ async function initBuilderPage() {
       }
 
       if (!touchesEditor) return false;
-
-      if (rawRange.collapsed && !editor.contains(rawRange.startContainer)) {
-        return false;
-      }
+      if (rawRange.collapsed && !editor.contains(rawRange.startContainer)) return false;
 
       savedRange = clampRangeToEditor(rawRange, editor);
       return true;
@@ -2076,10 +1837,72 @@ async function initBuilderPage() {
             return sel.getRangeAt(0);
           }
         } catch {
-          // Se o nó salvo não existir mais, vai para o final
+          // Vai para o final se o nó salvo não existir mais
         }
       }
       return placeCaretAtEnd();
+    }
+
+    function getSelectedTextNodes(range, splitBoundaries = true) {
+      const workRange = range.cloneRange();
+
+      if (splitBoundaries) {
+        if (
+          workRange.startContainer === workRange.endContainer &&
+          workRange.startContainer.nodeType === Node.TEXT_NODE
+        ) {
+          let textNode = workRange.startContainer;
+          const startOff = workRange.startOffset;
+          const endOff = workRange.endOffset;
+
+          if (endOff < textNode.nodeValue.length) textNode.splitText(endOff);
+          if (startOff > 0) textNode = textNode.splitText(startOff);
+
+          workRange.setStart(textNode, 0);
+          workRange.setEnd(textNode, textNode.nodeValue.length);
+        } else {
+          if (
+            workRange.endContainer.nodeType === Node.TEXT_NODE &&
+            workRange.endOffset > 0 &&
+            workRange.endOffset < workRange.endContainer.nodeValue.length
+          ) {
+            workRange.endContainer.splitText(workRange.endOffset);
+            workRange.setEnd(workRange.endContainer, workRange.endContainer.nodeValue.length);
+          }
+
+          if (
+            workRange.startContainer.nodeType === Node.TEXT_NODE &&
+            workRange.startOffset > 0 &&
+            workRange.startOffset < workRange.startContainer.nodeValue.length
+          ) {
+            const rightPart = workRange.startContainer.splitText(workRange.startOffset);
+            workRange.setStart(rightPart, 0);
+          }
+        }
+      }
+
+      const nodes = [];
+      const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, null);
+      let current = walker.nextNode();
+
+      while (current) {
+        if (current.nodeValue && current.nodeValue.length > 0) {
+          try {
+            if (splitBoundaries) {
+              const startCmp = workRange.comparePoint(current, 0);
+              const endCmp = workRange.comparePoint(current, current.nodeValue.length);
+              if (startCmp === 0 && endCmp === 0) nodes.push(current);
+            } else if (workRange.intersectsNode(current)) {
+              nodes.push(current);
+            }
+          } catch {
+            // Ignora nós fora da árvore
+          }
+        }
+        current = walker.nextNode();
+      }
+
+      return nodes;
     }
 
     function updateToolbarActiveStates(activeInsideEditor) {
@@ -2095,7 +1918,7 @@ async function initBuilderPage() {
         italicBtn.classList.toggle('active', document.queryCommandState('italic'));
         underlineBtn.classList.toggle('active', document.queryCommandState('underline'));
       } catch {
-        // Ignora caso o navegador não suporte queryCommandState no momento
+        // Ignora se indisponível
       }
 
       if (savedRange) {
@@ -2190,74 +2013,6 @@ async function initBuilderPage() {
       syncEmptyState();
       updateToolbarActiveStates(true);
       scheduleSave();
-    }
-
-    function getSelectedTextNodes(range, splitBoundaries = true) {
-      const workRange = range.cloneRange();
-
-      if (splitBoundaries) {
-        if (
-          workRange.startContainer === workRange.endContainer &&
-          workRange.startContainer.nodeType === Node.TEXT_NODE
-        ) {
-          let textNode = workRange.startContainer;
-          const startOff = workRange.startOffset;
-          const endOff = workRange.endOffset;
-
-          if (endOff < textNode.nodeValue.length) {
-            textNode.splitText(endOff);
-          }
-          if (startOff > 0) {
-            textNode = textNode.splitText(startOff);
-          }
-
-          workRange.setStart(textNode, 0);
-          workRange.setEnd(textNode, textNode.nodeValue.length);
-        } else {
-          if (
-            workRange.endContainer.nodeType === Node.TEXT_NODE &&
-            workRange.endOffset > 0 &&
-            workRange.endOffset < workRange.endContainer.nodeValue.length
-          ) {
-            workRange.endContainer.splitText(workRange.endOffset);
-            workRange.setEnd(workRange.endContainer, workRange.endContainer.nodeValue.length);
-          }
-
-          if (
-            workRange.startContainer.nodeType === Node.TEXT_NODE &&
-            workRange.startOffset > 0 &&
-            workRange.startOffset < workRange.startContainer.nodeValue.length
-          ) {
-            const rightPart = workRange.startContainer.splitText(workRange.startOffset);
-            workRange.setStart(rightPart, 0);
-          }
-        }
-      }
-
-      const nodes = [];
-      const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, null);
-      let current = walker.nextNode();
-
-      while (current) {
-        if (current.nodeValue && current.nodeValue.length > 0) {
-          try {
-            if (splitBoundaries) {
-              const startCmp = workRange.comparePoint(current, 0);
-              const endCmp = workRange.comparePoint(current, current.nodeValue.length);
-              if (startCmp === 0 && endCmp === 0) {
-                nodes.push(current);
-              }
-            } else if (workRange.intersectsNode(current)) {
-              nodes.push(current);
-            }
-          } catch {
-            // Ignora nós fora da árvore
-          }
-        }
-        current = walker.nextNode();
-      }
-
-      return nodes;
     }
 
     function applyFontSizeStep(direction) {
@@ -2427,12 +2182,9 @@ async function initBuilderPage() {
 
       if (!startFmt && !endFmt) return;
 
-      let formatted = '';
-      if (startFmt && endFmt) {
-        formatted = ` (${startFmt} – ${endFmt})`;
-      } else {
-        formatted = ` (${startFmt || endFmt})`;
-      }
+      const formatted = startFmt && endFmt
+        ? ` (${startFmt} – ${endFmt})`
+        : ` (${startFmt || endFmt})`;
 
       insertPlainTextAtSelection(formatted);
       datePopover.classList.add('hidden');
@@ -2554,6 +2306,7 @@ async function initBuilderPage() {
 
         const filtered = getUserResumes().filter((r) => r.id !== resume.id);
         const renumbered = await renumberAndSaveUserResumes(filtered);
+        if (!renumbered) return;
 
         if (renumbered.length === 0) {
           await createNewResume();
@@ -2589,14 +2342,17 @@ async function initBuilderPage() {
 
   openResumesBtn.addEventListener('click', async () => {
     await persistCurrentResume();
-    await refreshUserResumesFromCloud();
-    openChoiceModal(true);
+    try {
+      await refreshUserResumesFromCloud();
+      openChoiceModal(true);
+    } catch {
+      // Tratado em refreshUserResumesFromCloud
+    }
   });
 
   logoutBtn.addEventListener('click', async () => {
     await persistCurrentResume();
-    localStorage.removeItem(KEYS.CURRENT_USER);
-    window.location.href = 'login.html';
+    forceRelogin();
   });
 
   document.addEventListener('visibilitychange', () => {
@@ -2605,7 +2361,7 @@ async function initBuilderPage() {
     }
   });
 
-  /* ---------- Gerar PDF e Exibir Pré-visualização (Quebra de Página Limpa) ---------- */
+  /* ---------- Gerar PDF (Quebra de Página Limpa) ---------- */
   function renderPdfLineHtml(lineHtml) {
     const plain = getPlainTextFromHtml(lineHtml).trim();
     const isBullet = plain.startsWith('•');
@@ -2644,7 +2400,6 @@ async function initBuilderPage() {
 
         const lines = splitRichHtmlIntoLines(richSource);
 
-        // Agrupa linhas consecutivas (ex: blocos de curso/experiência separados por linha em branco)
         const groups = [];
         let currentGroup = [];
         lines.forEach((lineHtml) => {
@@ -2657,14 +2412,11 @@ async function initBuilderPage() {
             currentGroup.push(lineHtml);
           }
         });
-        if (currentGroup.length > 0) {
-          groups.push(currentGroup);
-        }
+        if (currentGroup.length > 0) groups.push(currentGroup);
 
         const renderGroupHtml = (group, isLastGroup) => {
           const innerLines = group.map(renderPdfLineHtml).join('');
           const padBottom = isLastGroup ? '0' : '10px';
-          // Blocos de até 6 linhas ficam juntos na mesma página; blocos maiores quebram linha a linha sem cortar letras
           if (group.length <= 6) {
             return `<div class="pdf-entry" style="break-inside:avoid; page-break-inside:avoid; padding-bottom:${padBottom};">${innerLines}</div>`;
           }
@@ -2821,27 +2573,22 @@ async function initBuilderPage() {
     }
   });
 
-  // Carrega os currículos do Firestore ao abrir o editor
   saveStatus.textContent = t('loadingStatus');
-  const existing = await refreshUserResumesFromCloud();
-  saveStatus.textContent = t('savedStatus');
+  try {
+    const existing = await refreshUserResumesFromCloud();
+    saveStatus.textContent = t('savedStatus');
 
-  if (existing.length === 0) {
-    await createNewResume();
-  } else {
-    isStartupChoice = true;
-    loadResumeIntoEditor(existing[existing.length - 1].id, true);
-    openChoiceModal(false);
+    if (existing.length === 0) {
+      await createNewResume();
+    } else {
+      isStartupChoice = true;
+      loadResumeIntoEditor(existing[existing.length - 1].id, true);
+      openChoiceModal(false);
+    }
+  } catch (err) {
+    console.error('Erro ao iniciar editor:', err);
+    saveStatus.textContent = t('syncErrorStatus');
   }
-}
-
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 /* =========================================================
@@ -2856,8 +2603,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   applyTranslations();
   initCreatorModal();
-
-  await initCloudDB();
 
   const page = document.body.dataset.page;
   if (page === 'login') initLoginPage();
