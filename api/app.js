@@ -35,7 +35,7 @@ const COLLECTIONS = {
 };
 
 const MAX_RESUMES_PER_USER = 20;
-const MAX_USER_DOC_BYTES = 500 * 1024; // 500 KB por conta (metade do teto de 1 MB do Firestore)
+const MAX_USER_DOC_BYTES = 500 * 1024; // 500 KB por conta
 
 /* =========================================================
    INICIALIZAÇÃO DO FIREBASE ADMIN (PRIVADO)
@@ -64,7 +64,7 @@ function getDb() {
 }
 
 /* =========================================================
-   UTILITÁRIOS DE SEGURANÇA, TOKENS E E-MAIL
+   UTILITÁRIOS DE SEGURANÇA, ARQUIVOS PRIVADOS E E-MAIL
    ========================================================= */
 function normalizeEmail(email) {
   return String(email || '').trim().toLowerCase();
@@ -152,6 +152,57 @@ function getQueryParam(req, name) {
   } catch {
     return '';
   }
+}
+
+function findPrivateFile(targetName) {
+  const candidateDirs = [
+    path.join(process.cwd(), 'api', '_private'),
+    path.join(__dirname, '_private'),
+    path.join(process.cwd(), '_private')
+  ];
+
+  const targetLower = String(targetName || '').toLowerCase();
+  const targetBase = targetLower.replace(/\.[^.]+$/, '');
+
+  for (const dir of candidateDirs) {
+    if (!fs.existsSync(dir)) continue;
+
+    const exactPath = path.join(dir, targetName);
+    if (fs.existsSync(exactPath)) return exactPath;
+
+    try {
+      const files = fs.readdirSync(dir);
+      const exactCaseInsensitive = files.find((f) => f.toLowerCase() === targetLower);
+      if (exactCaseInsensitive) return path.join(dir, exactCaseInsensitive);
+
+      const sameBase = files.find((f) => f.toLowerCase().replace(/\.[^.]+$/, '') === targetBase);
+      if (sameBase) return path.join(dir, sameBase);
+    } catch {
+      // Continua procurando no próximo diretório
+    }
+  }
+
+  return null;
+}
+
+function getMimeType(filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.png') return 'image/png';
+  if (ext === '.webp') return 'image/webp';
+  if (ext === '.gif') return 'image/gif';
+  if (ext === '.svg') return 'image/svg+xml';
+  return 'image/jpeg';
+}
+
+function sendPrivateImage(res, fileName, isPublic = false) {
+  const filePath = findPrivateFile(fileName);
+  if (!filePath) {
+    return res.status(404).json({ error: `Imagem não encontrada: ${fileName}` });
+  }
+  const buffer = fs.readFileSync(filePath);
+  res.setHeader('Content-Type', getMimeType(filePath));
+  res.setHeader('Cache-Control', isPublic ? 'public, max-age=3600' : 'private, no-store');
+  return res.status(200).send(buffer);
 }
 
 function buildDecisionEmail(user, accepted) {
@@ -244,17 +295,6 @@ async function isEmailAuthorized(db, email) {
   return snap.exists;
 }
 
-function sendPrivateImage(res, fileName) {
-  const filePath = path.join(__dirname, '_private', fileName);
-  if (!fs.existsSync(filePath)) {
-    return res.status(404).json({ error: 'Imagem não encontrada.' });
-  }
-  const buffer = fs.readFileSync(filePath);
-  res.setHeader('Content-Type', 'image/jpeg');
-  res.setHeader('Cache-Control', 'private, no-store');
-  return res.status(200).send(buffer);
-}
-
 /* =========================================================
    ROTEADOR PRINCIPAL (/api/app)
    ========================================================= */
@@ -262,13 +302,34 @@ module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
 
   try {
-    /* ---------- GET: ENTREGA DE IMAGENS PRIVADAS ---------- */
+    /* ---------- GET: IDIOMA POR PAÍS E IMAGENS ---------- */
     if (req.method === 'GET') {
       const action = getQueryParam(req, 'action');
-      const token = extractBearerToken(req);
-      const session = verifyToken(token);
 
+      // Detecção automática de idioma pela geolocalização da Vercel (BR -> pt, IT -> it, resto -> en)
+      if (action === 'detect_lang') {
+        const country = String(req.headers['x-vercel-ip-country'] || '').trim().toUpperCase();
+        let lang = null;
+        if (country === 'BR') lang = 'pt';
+        else if (country === 'IT') lang = 'it';
+        else if (country) lang = 'en';
+
+        return res.status(200).json({ lang, country });
+      }
+
+      // Fotos do slideshow "Conheça o belo criador deste site" (liberadas sem precisar de login)
+      if (action === 'creator_photo') {
+        const idx = parseInt(getQueryParam(req, 'i'), 10);
+        if (Number.isNaN(idx) || idx < 0 || idx >= CREATOR_PHOTO_FILES.length) {
+          return res.status(400).json({ error: 'Índice inválido.' });
+        }
+        return sendPrivateImage(res, CREATOR_PHOTO_FILES[idx], true);
+      }
+
+      // Imagens secretas do painel de permissões (protegidas por senha de admin)
       if (action === 'admin_asset') {
+        const token = extractBearerToken(req);
+        const session = verifyToken(token);
         if (!session || session.role !== 'admin') {
           return res.status(401).json({ error: 'Não autorizado.' });
         }
@@ -277,24 +338,7 @@ module.exports = async function handler(req, res) {
         if (!fileName) {
           return res.status(400).json({ error: 'Arquivo inválido.' });
         }
-        return sendPrivateImage(res, fileName);
-      }
-
-      if (action === 'creator_photo') {
-        if (!session || (session.role !== 'user' && session.role !== 'admin')) {
-          return res.status(401).json({ error: 'Faça login para visualizar.' });
-        }
-        if (session.role === 'user') {
-          const db = getDb();
-          const allowed = await isEmailAuthorized(db, session.email);
-          if (!allowed) return res.status(403).json({ error: 'Acesso revogado.' });
-        }
-
-        const idx = parseInt(getQueryParam(req, 'i'), 10);
-        if (Number.isNaN(idx) || idx < 0 || idx >= CREATOR_PHOTO_FILES.length) {
-          return res.status(400).json({ error: 'Índice inválido.' });
-        }
-        return sendPrivateImage(res, CREATOR_PHOTO_FILES[idx]);
+        return sendPrivateImage(res, fileName, false);
       }
 
       return res.status(400).json({ error: 'Ação inválida.' });
@@ -448,7 +492,6 @@ module.exports = async function handler(req, res) {
             ? existingSnap.data().items.length
             : 0;
 
-        // Permite excluir mesmo se a conta já estava acima do limite antes desta atualização
         if (items.length > MAX_RESUMES_PER_USER && items.length >= existingCount) {
           return res.status(400).json({
             code: 'MAX_RESUMES',

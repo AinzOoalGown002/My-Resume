@@ -1,8 +1,13 @@
+/* =========================================================
+   ENDEREÇO DA API SEGURA E CONSTANTES PÚBLICAS
+   (Nenhuma senha, chave de API ou arquivo privado fica aqui)
+   ========================================================= */
 const API_URL = '/api/app';
 
 const KEYS = {
   CURRENT_USER: 'b64_current_user',
   LANG: 'b64_lang',
+  LANG_MANUAL: 'b64_lang_manual',
   ADMIN_SESSION: 'b64_admin_token'
 };
 
@@ -40,7 +45,8 @@ async function fetchPrivateImageBlobUrl(queryString, token) {
     headers: { Authorization: `Bearer ${token}` }
   });
   if (!res.ok) {
-    throw new Error(`HTTP ${res.status}`);
+    const errText = await res.text().catch(() => '');
+    throw new Error(`HTTP ${res.status} ${errText}`);
   }
   const blob = await res.blob();
   return URL.createObjectURL(blob);
@@ -156,6 +162,10 @@ function injectRichEditorStyles() {
       color: #b91c1c;
       font-weight: 700;
     }
+
+    #secret-image-btn {
+      z-index: 90;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -194,7 +204,7 @@ const PULSING_HEART_HTML = `<span class="pulsing-heart" aria-label="Amor">
 </span>`;
 
 /* =========================================================
-   TRADUÇÕES (INGLÊS PADRÃO, PORTUGUÊS E ITALIANO)
+   TRADUÇÕES (INGLÊS, PORTUGUÊS E ITALIANO)
    ========================================================= */
 const TRANSLATIONS = {
   en: {
@@ -262,7 +272,6 @@ const TRANSLATIONS = {
     downloadPdfBtn: 'Download PDF',
     generatingPdfText: 'Generating PDF...',
     versionLabel: 'Version',
-    creatorLoginRequired: 'Sign in with an approved account to view the creator photos.',
     creatorPhotoMissing: 'Unable to load creator photos right now.'
   },
   pt: {
@@ -330,7 +339,6 @@ const TRANSLATIONS = {
     downloadPdfBtn: 'Baixar PDF',
     generatingPdfText: 'Gerando PDF...',
     versionLabel: 'Versão',
-    creatorLoginRequired: 'Faça login com uma conta aprovada para ver as fotos do criador.',
     creatorPhotoMissing: 'Não foi possível carregar as fotos agora.'
   },
   it: {
@@ -398,7 +406,6 @@ const TRANSLATIONS = {
     downloadPdfBtn: 'Scarica PDF',
     generatingPdfText: 'Generazione PDF...',
     versionLabel: 'Versione',
-    creatorLoginRequired: 'Accedi con un account approvato per visualizzare le foto.',
     creatorPhotoMissing: 'Impossibile caricare le foto in questo momento.'
   }
 };
@@ -679,7 +686,7 @@ function splitRichHtmlIntoLines(safeHtml) {
 }
 
 /* =========================================================
-   UTILITÁRIOS GERAIS E IDIOMA
+   UTILITÁRIOS GERAIS E IDIOMA AUTOMÁTICO POR LOCALIZAÇÃO
    ========================================================= */
 function normalizeEmail(email) {
   return String(email || '').trim().toLowerCase();
@@ -692,8 +699,37 @@ function isTouchOrTabletDevice() {
   );
 }
 
+function detectLangByTimezone() {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    const brazilZones = new Set([
+      'America/Sao_Paulo',
+      'America/Fortaleza',
+      'America/Recife',
+      'America/Belem',
+      'America/Manaus',
+      'America/Cuiaba',
+      'America/Campo_Grande',
+      'America/Bahia',
+      'America/Maceio',
+      'America/Araguaina',
+      'America/Boa_Vista',
+      'America/Porto_Velho',
+      'America/Rio_Branco',
+      'America/Santarem',
+      'America/Noronha',
+      'America/Eirunepe'
+    ]);
+    if (brazilZones.has(tz) || tz.startsWith('Brazil/')) return 'pt';
+    if (tz === 'Europe/Rome' || tz === 'Europe/Vatican' || tz === 'Europe/San_Marino') return 'it';
+  } catch {
+    // Usa inglês como padrão se não conseguir ler o fuso
+  }
+  return 'en';
+}
+
 function getLang() {
-  return sessionStorage.getItem(KEYS.LANG) || 'en';
+  return sessionStorage.getItem(KEYS.LANG) || detectLangByTimezone();
 }
 
 function t(key) {
@@ -701,10 +737,37 @@ function t(key) {
   return (TRANSLATIONS[lang] && TRANSLATIONS[lang][key]) || TRANSLATIONS.en[key] || key;
 }
 
-function setLang(lang) {
+function setLang(lang, isManual = true) {
   if (!TRANSLATIONS[lang]) return;
   sessionStorage.setItem(KEYS.LANG, lang);
+  if (isManual) {
+    sessionStorage.setItem(KEYS.LANG_MANUAL, '1');
+  }
   applyTranslations();
+}
+
+async function initAutoLanguage() {
+  if (sessionStorage.getItem(KEYS.LANG_MANUAL) === '1') {
+    applyTranslations();
+    return;
+  }
+
+  if (!sessionStorage.getItem(KEYS.LANG)) {
+    sessionStorage.setItem(KEYS.LANG, detectLangByTimezone());
+  }
+  applyTranslations();
+
+  try {
+    const res = await fetch(`${API_URL}?action=detect_lang`);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (sessionStorage.getItem(KEYS.LANG_MANUAL) === '1') return;
+    if (data && data.lang && TRANSLATIONS[data.lang]) {
+      setLang(data.lang, false);
+    }
+  } catch {
+    // Mantém o idioma detectado pelo fuso horário
+  }
 }
 
 function applyTranslations() {
@@ -784,7 +847,7 @@ function escapeHtml(str) {
 }
 
 /* =========================================================
-   BOTÃO "CONHEÇA O BELO CRIADOR DESTE SITE" (FOTOS PROTEGIDAS)
+   BOTÃO "CONHEÇA O BELO CRIADOR DESTE SITE" (LIBERADO SEM LOGIN)
    ========================================================= */
 function initCreatorModal() {
   const btn = document.getElementById('creator-btn');
@@ -799,67 +862,47 @@ function initCreatorModal() {
   let slideTimer = null;
   let currentIndex = 0;
   let showingA = true;
-  const photoBlobCache = {};
+  const totalPhotos = 7;
 
-  function getAuthTokenForPhotos() {
-    const adminToken = sessionStorage.getItem(KEYS.ADMIN_SESSION);
-    if (adminToken) return adminToken;
-    const currentUser = readJSON(KEYS.CURRENT_USER, null);
-    return currentUser && currentUser.token ? currentUser.token : null;
-  }
+  function showPhoto(index) {
+    const safeIdx = index % totalPhotos;
+    const src = `${API_URL}?action=creator_photo&i=${safeIdx}`;
+    const incoming = showingA ? imgB : imgA;
+    const outgoing = showingA ? imgA : imgB;
 
-  function getPhotoCount() {
-    const currentUser = readJSON(KEYS.CURRENT_USER, null);
-    return (currentUser && Number(currentUser.creatorPhotosCount)) || 7;
-  }
-
-  async function showPhoto(index) {
-    const token = getAuthTokenForPhotos();
-    if (!token) {
-      fallback.textContent = t('creatorLoginRequired');
-      fallback.classList.remove('hidden');
-      imgA.classList.remove('active');
-      imgB.classList.remove('active');
-      return;
-    }
-
-    const total = getPhotoCount();
-    const safeIdx = index % total;
-
-    try {
-      if (!photoBlobCache[safeIdx]) {
-        photoBlobCache[safeIdx] = await fetchPrivateImageBlobUrl(
-          `action=creator_photo&i=${safeIdx}`,
-          token
-        );
-      }
-
-      const incoming = showingA ? imgB : imgA;
-      const outgoing = showingA ? imgA : imgB;
-
+    const activateIncoming = () => {
       fallback.classList.add('hidden');
-      incoming.src = photoBlobCache[safeIdx];
       incoming.classList.add('active');
       outgoing.classList.remove('active');
-      showingA = !showingA;
-    } catch {
+    };
+
+    incoming.onerror = () => {
       fallback.textContent = t('creatorPhotoMissing');
       fallback.classList.remove('hidden');
-      imgA.classList.remove('active');
-      imgB.classList.remove('active');
+      incoming.classList.remove('active');
+    };
+    incoming.onload = activateIncoming;
+
+    if (incoming.getAttribute('src') === src && incoming.complete && incoming.naturalWidth > 0) {
+      activateIncoming();
+    } else {
+      incoming.src = src;
     }
+
+    showingA = !showingA;
   }
 
   function openSlideshow() {
     modal.classList.remove('hidden');
+    fallback.classList.add('hidden');
     currentIndex = 0;
     showingA = false;
     showPhoto(0);
 
     clearInterval(slideTimer);
-    if (getAuthTokenForPhotos() && getPhotoCount() > 1) {
+    if (totalPhotos > 1) {
       slideTimer = setInterval(() => {
-        currentIndex = (currentIndex + 1) % getPhotoCount();
+        currentIndex = (currentIndex + 1) % totalPhotos;
         showPhoto(currentIndex);
       }, 2000);
     }
@@ -1075,15 +1118,26 @@ function initAdminPage() {
 
   async function loadSecretIcon() {
     const token = getAdminToken();
+    if (secretBtn) secretBtn.classList.remove('hidden');
     if (!secretBtnIcon || !token) return;
+
     try {
       if (!secretIconBlobUrl) {
         secretIconBlobUrl = await fetchPrivateImageBlobUrl('action=admin_asset&file=icon', token);
       }
+      secretBtnIcon.onload = () => {
+        secretBtnIcon.classList.remove('hidden');
+        if (secretBtnFallback) secretBtnFallback.classList.add('hidden');
+      };
+      secretBtnIcon.onerror = () => {
+        secretBtnIcon.classList.add('hidden');
+        if (secretBtnFallback) secretBtnFallback.classList.remove('hidden');
+      };
       secretBtnIcon.src = secretIconBlobUrl;
       secretBtnIcon.classList.remove('hidden');
       if (secretBtnFallback) secretBtnFallback.classList.add('hidden');
-    } catch {
+    } catch (err) {
+      console.error('Erro ao carregar ícone secreto:', err);
       secretBtnIcon.classList.add('hidden');
       if (secretBtnFallback) secretBtnFallback.classList.remove('hidden');
     }
@@ -1093,6 +1147,7 @@ function initAdminPage() {
     sessionStorage.setItem(KEYS.ADMIN_SESSION, token);
     gate.classList.add('hidden');
     panel.classList.remove('hidden');
+    if (secretBtn) secretBtn.classList.remove('hidden');
     await Promise.all([renderTables(), loadSecretIcon()]);
     startPolling();
   }
@@ -1102,6 +1157,7 @@ function initAdminPage() {
     if (token) {
       gate.classList.add('hidden');
       panel.classList.remove('hidden');
+      if (secretBtn) secretBtn.classList.remove('hidden');
       await renderTables();
       if (getAdminToken()) {
         loadSecretIcon();
@@ -1124,7 +1180,8 @@ function initAdminPage() {
         secretFullscreenImg.src = secretImageBlobUrl;
         secretFullscreenImg.classList.remove('hidden');
         secretFullscreenFallback.classList.add('hidden');
-      } catch {
+      } catch (err) {
+        console.error('Erro ao carregar imagem secreta:', err);
         secretFullscreenImg.classList.add('hidden');
         secretFullscreenFallback.classList.remove('hidden');
       }
@@ -2598,10 +2655,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   localStorage.removeItem(KEYS.LANG);
 
   document.querySelectorAll('.lang-btn').forEach((btn) => {
-    btn.addEventListener('click', () => setLang(btn.dataset.lang));
+    btn.addEventListener('click', () => setLang(btn.dataset.lang, true));
   });
 
-  applyTranslations();
+  initAutoLanguage();
   initCreatorModal();
 
   const page = document.body.dataset.page;
